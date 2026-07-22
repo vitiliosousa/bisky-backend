@@ -1,0 +1,194 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Unidade {
+  kg
+  g
+  l
+  ml
+  un
+}
+
+enum EstadoPedido {
+  pendente
+  em_producao
+  pronto
+  entregue
+  cancelado
+}
+
+enum TipoEvento {
+  pedido
+  casamento
+  festa
+  aniversario
+}
+
+enum TipoMovimento {
+  entrada
+  saida
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  profile      Profile?
+  clientes     Cliente[]
+  produtos     Produto[]
+  ingredientes Ingrediente[]
+  pedidos      Pedido[]
+  movimentos   MovimentoCaixa[]
+  contasPagar  ContaPagar[]
+  eventos      EventoCalendario[]
+  perdas       Perda[]
+  materiais    Material[]
+}
+
+model Profile {
+  id       String @id @default(cuid())
+  userId   String @unique
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nome     String
+  telefone String @default("")
+  endereco String @default("")
+  negocio  String @default("")
+  papel    String @default("Confeiteira")
+  bio      String @default("")
+}
+
+model Cliente {
+  id       String @id @default(cuid())
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nome     String
+  telefone String @default("")
+  endereco String @default("")
+  pedidos  Pedido[]
+
+  @@index([userId])
+}
+
+model Ingrediente {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nome             String
+  quantidadeAtual  Float
+  unidade          Unidade
+  precoCompra      Float
+  quantidadeCompra Float
+  estoqueMinimo    Float
+  perdas           Perda[]
+
+  @@index([userId])
+}
+
+model Produto {
+  id                   String @id @default(cuid())
+  userId               String
+  user                 User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nome                 String
+  categoria            String
+  preco                Float
+  receita              Json   @default("[]")
+  modoPreparo          Json   @default("[]")
+  materiaisNecessarios Json   @default("[]")
+
+  @@index([userId])
+}
+
+model Pedido {
+  id               String       @id @default(cuid())
+  userId           String
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clienteId        String
+  cliente          Cliente      @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  itens            Json
+  dataEntrega      String
+  hora             String       @default("")
+  valor            Float
+  pago             Float        @default(0)
+  estado           EstadoPedido @default(pendente)
+  criadoEm         String
+  estoqueConsumido Boolean      @default(false)
+  eventos          EventoCalendario[]
+
+  @@index([userId])
+  @@index([clienteId])
+}
+
+model MovimentoCaixa {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tipo      TipoMovimento
+  descricao String
+  valor     Float
+  data      String
+  categoria String
+
+  @@index([userId])
+}
+
+model ContaPagar {
+  id          String @id @default(cuid())
+  userId      String
+  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fornecedor  String
+  descricao   String @default("")
+  valor       Float
+  vencimento  String
+  paga        Boolean @default(false)
+
+  @@index([userId])
+}
+
+model EventoCalendario {
+  id       String     @id @default(cuid())
+  userId   String
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  titulo   String
+  data     String
+  hora     String?
+  tipo     TipoEvento
+  pedidoId String?
+  pedido   Pedido?    @relation(fields: [pedidoId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+}
+
+model Perda {
+  id            String      @id @default(cuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ingredienteId String
+  ingrediente   Ingrediente @relation(fields: [ingredienteId], references: [id], onDelete: Restrict)
+  quantidade    Float
+  motivo        String
+  data          String
+
+  @@index([userId])
+}
+
+model Material {
+  id            String @id @default(cuid())
+  userId        String
+  user          User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nome          String
+  categoria     String
+  quantidade    Float
+  unidade       String
+  precoUnitario Float
+  estoqueMinimo Float
+
+  @@index([userId])
+}

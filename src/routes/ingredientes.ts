@@ -1,0 +1,59 @@
+import type { FastifyInstance } from "fastify";
+import { AppError, sendError } from "../lib/http.js";
+import { ingredienteSchema } from "../schemas/index.js";
+
+export async function ingredientesRoutes(app: FastifyInstance) {
+  app.addHook("onRequest", app.authenticate);
+
+  app.get("/api/ingredientes", async (request, reply) => {
+    try {
+      return app.prisma.ingrediente.findMany({
+        where: { userId: request.user.sub },
+        orderBy: { nome: "asc" },
+      });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.post("/api/ingredientes", async (request, reply) => {
+    try {
+      const body = ingredienteSchema.parse(request.body);
+      const item = await app.prisma.ingrediente.create({
+        data: { userId: request.user.sub, ...body },
+      });
+      return reply.status(201).send(item);
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.put<{ Params: { id: string } }>("/api/ingredientes/:id", async (request, reply) => {
+    try {
+      const body = ingredienteSchema.parse(request.body);
+      const existing = await app.prisma.ingrediente.findFirst({
+        where: { id: request.params.id, userId: request.user.sub },
+      });
+      if (!existing) throw new AppError(404, "Ingrediente não encontrado.");
+      return app.prisma.ingrediente.update({
+        where: { id: existing.id },
+        data: body,
+      });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.delete<{ Params: { id: string } }>("/api/ingredientes/:id", async (request, reply) => {
+    try {
+      const existing = await app.prisma.ingrediente.findFirst({
+        where: { id: request.params.id, userId: request.user.sub },
+      });
+      if (!existing) throw new AppError(404, "Ingrediente não encontrado.");
+      await app.prisma.ingrediente.delete({ where: { id: existing.id } });
+      return reply.status(204).send();
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+}
