@@ -1,5 +1,3 @@
-import type { Pedido, Produto, Ingrediente } from "@prisma/client";
-
 type ItemReceita = {
   ingredienteId: string;
   quantidade: number;
@@ -15,6 +13,23 @@ type ItemPedido = {
 type ItemMaterial = {
   materialId: string;
   quantidade: number;
+};
+
+type PedidoLike = {
+  itens: unknown;
+};
+
+type ProdutoLike = {
+  id: string;
+  receita: unknown;
+  materiaisNecessarios?: unknown;
+};
+
+type IngredienteLike = {
+  id: string;
+  nome: string;
+  unidade: string;
+  quantidadeAtual: number;
 };
 
 const UNIDADES: Record<string, number> = {
@@ -43,9 +58,9 @@ export type ConsumoLinha = {
 };
 
 export function consumoDoPedido(
-  pedido: Pick<Pedido, "itens">,
-  produtos: Produto[],
-  ingredientes: Ingrediente[],
+  pedido: PedidoLike,
+  produtos: ProdutoLike[],
+  ingredientes: IngredienteLike[],
 ): ConsumoLinha[] {
   const mapa = new Map<string, ConsumoLinha>();
   const itens = pedido.itens as ItemPedido[];
@@ -91,8 +106,8 @@ export function consumoDoPedido(
 }
 
 export function consumoMateriais(
-  pedido: Pick<Pedido, "itens">,
-  produtos: Produto[],
+  pedido: PedidoLike,
+  produtos: ProdutoLike[],
 ): Map<string, number> {
   const mapa = new Map<string, number>();
   const itens = pedido.itens as ItemPedido[];
@@ -101,7 +116,10 @@ export function consumoMateriais(
     const produto = produtos.find((p) => p.id === item.produtoId);
     const mats = (produto?.materiaisNecessarios as ItemMaterial[] | null) ?? [];
     for (const m of mats) {
-      mapa.set(m.materialId, (mapa.get(m.materialId) ?? 0) + m.quantidade * item.quantidade);
+      mapa.set(
+        m.materialId,
+        (mapa.get(m.materialId) ?? 0) + m.quantidade * item.quantidade,
+      );
     }
   }
 
