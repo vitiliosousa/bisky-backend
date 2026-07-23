@@ -111,12 +111,33 @@ export const eventoSchema = z.object({
   pedidoId: z.string().optional(),
 });
 
-export const perdaSchema = z.object({
-  ingredienteId: z.string().min(1),
-  quantidade: z.number().positive(),
-  motivo: z.string().min(1),
-  data: z.string().min(1),
-});
+export const tipoPerdaSchema = z.enum(["ingrediente", "produto"]);
+
+export const perdaSchema = z
+  .object({
+    tipo: tipoPerdaSchema.default("ingrediente"),
+    ingredienteId: z.string().min(1).optional(),
+    produtoId: z.string().min(1).optional(),
+    quantidade: z.number().positive(),
+    motivo: z.string().min(1),
+    data: z.string().min(1),
+  })
+  .superRefine((v, ctx) => {
+    if (v.tipo === "ingrediente" && !v.ingredienteId) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Ingrediente obrigatório.",
+        path: ["ingredienteId"],
+      });
+    }
+    if (v.tipo === "produto" && !v.produtoId) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Produto obrigatório.",
+        path: ["produtoId"],
+      });
+    }
+  });
 
 export const materialSchema = z.object({
   nome: z.string().min(1),
