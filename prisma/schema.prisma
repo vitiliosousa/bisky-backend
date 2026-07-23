@@ -146,14 +146,15 @@ model MovimentoCaixa {
 }
 
 model ContaPagar {
-  id          String @id @default(cuid())
+  id          String  @id @default(cuid())
   userId      String
-  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   fornecedor  String
-  descricao   String @default("")
+  descricao   String  @default("")
   valor       Float
   vencimento  String
   paga        Boolean @default(false)
+  recorrente  Boolean @default(false)
 
   @@index([userId])
 }

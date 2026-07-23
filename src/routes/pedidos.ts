@@ -1,8 +1,28 @@
 import type { FastifyInstance } from "fastify";
+import { z } from "zod";
 import { todayISO } from "../lib/crypto.js";
 import { AppError, sendError } from "../lib/http.js";
-import { pedidoSchema } from "../schemas/index.js";
+import { itemPedidoSchema, pedidoSchema } from "../schemas/index.js";
 import { consumoDoPedido, consumoMateriais } from "../services/consumo.js";
+
+function parseJsonArray(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function resolveItens(bodyItens: unknown, existingItens: unknown) {
+  const fromBody = parseJsonArray(bodyItens);
+  if (fromBody.length) return fromBody;
+  return parseJsonArray(existingItens);
+}
 
 export async function pedidosRoutes(app: FastifyInstance) {
   app.addHook("onRequest", app.authenticate);
@@ -62,7 +82,9 @@ export async function pedidosRoutes(app: FastifyInstance) {
 
   app.put<{ Params: { id: string } }>("/api/pedidos/:id", async (request, reply) => {
     try {
-      const body = pedidoSchema.parse(request.body);
+      const body = pedidoSchema
+        .extend({ itens: z.array(itemPedidoSchema).optional() })
+        .parse(request.body);
       const userId = request.user.sub;
 
       const existing = await app.prisma.pedido.findFirst({
@@ -75,11 +97,14 @@ export async function pedidosRoutes(app: FastifyInstance) {
       });
       if (!cliente) throw new AppError(400, "Cliente inválido.");
 
+      const itens = resolveItens(body.itens, existing.itens);
+      if (!itens.length) throw new AppError(400, "Pedido sem itens.");
+
       return app.prisma.pedido.update({
         where: { id: existing.id },
         data: {
           clienteId: body.clienteId,
-          itens: body.itens,
+          itens,
           dataEntrega: body.dataEntrega,
           hora: body.hora ?? "",
           valor: body.valor,

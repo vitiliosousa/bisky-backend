@@ -40,6 +40,19 @@ const UNIDADES: Record<string, number> = {
   un: 1,
 };
 
+function asArray<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      return Array.isArray(parsed) ? (parsed as T[]) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 function paraGramasOuMl(qtd: number, unidade: string) {
   return qtd * (UNIDADES[unidade] ?? 1);
 }
@@ -63,14 +76,15 @@ export function consumoDoPedido(
   ingredientes: IngredienteLike[],
 ): ConsumoLinha[] {
   const mapa = new Map<string, ConsumoLinha>();
-  const itens = pedido.itens as ItemPedido[];
+  const itens = asArray<ItemPedido>(pedido.itens);
 
   for (const item of itens) {
     const produto = produtos.find((p) => p.id === item.produtoId);
     if (!produto) continue;
 
-    const receita = (item.receitaAjustada ??
-      (produto.receita as ItemReceita[])) as ItemReceita[];
+    const receita = asArray<ItemReceita>(
+      item.receitaAjustada ?? produto.receita,
+    );
 
     for (const r of receita) {
       const ing = ingredientes.find((i) => i.id === r.ingredienteId);
@@ -110,11 +124,11 @@ export function consumoMateriais(
   produtos: ProdutoLike[],
 ): Map<string, number> {
   const mapa = new Map<string, number>();
-  const itens = pedido.itens as ItemPedido[];
+  const itens = asArray<ItemPedido>(pedido.itens);
 
   for (const item of itens) {
     const produto = produtos.find((p) => p.id === item.produtoId);
-    const mats = (produto?.materiaisNecessarios as ItemMaterial[] | null) ?? [];
+    const mats = asArray<ItemMaterial>(produto?.materiaisNecessarios);
     for (const m of mats) {
       mapa.set(
         m.materialId,

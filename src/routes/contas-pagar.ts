@@ -27,6 +27,7 @@ export async function contasPagarRoutes(app: FastifyInstance) {
           valor: body.valor,
           vencimento: body.vencimento,
           paga: body.paga ?? false,
+          recorrente: body.recorrente ?? false,
         },
       });
       return reply.status(201).send(item);
@@ -50,6 +51,7 @@ export async function contasPagarRoutes(app: FastifyInstance) {
           valor: body.valor,
           vencimento: body.vencimento,
           paga: body.paga ?? false,
+          recorrente: body.recorrente ?? false,
         },
       });
     } catch (error) {

@@ -101,6 +101,7 @@ export const contaPagarSchema = z.object({
   valor: z.number().positive(),
   vencimento: z.string().min(1),
   paga: z.boolean().optional(),
+  recorrente: z.boolean().optional(),
 });
 
 export const eventoSchema = z.object({
