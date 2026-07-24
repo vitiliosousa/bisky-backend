@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { todayISO } from "../lib/crypto.js";
 import { AppError, sendError } from "../lib/http.js";
@@ -18,10 +19,13 @@ function parseJsonArray(value: unknown): unknown[] {
   return [];
 }
 
-function resolveItens(bodyItens: unknown, existingItens: unknown) {
+function resolveItens(
+  bodyItens: unknown,
+  existingItens: unknown,
+): Prisma.InputJsonValue {
   const fromBody = parseJsonArray(bodyItens);
-  if (fromBody.length) return fromBody;
-  return parseJsonArray(existingItens);
+  if (fromBody.length) return fromBody as Prisma.InputJsonValue;
+  return parseJsonArray(existingItens) as Prisma.InputJsonValue;
 }
 
 export async function pedidosRoutes(app: FastifyInstance) {
@@ -98,7 +102,9 @@ export async function pedidosRoutes(app: FastifyInstance) {
       if (!cliente) throw new AppError(400, "Cliente inválido.");
 
       const itens = resolveItens(body.itens, existing.itens);
-      if (!itens.length) throw new AppError(400, "Pedido sem itens.");
+      if (!Array.isArray(itens) || !itens.length) {
+        throw new AppError(400, "Pedido sem itens.");
+      }
 
       return app.prisma.pedido.update({
         where: { id: existing.id },
