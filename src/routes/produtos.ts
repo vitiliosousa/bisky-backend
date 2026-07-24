@@ -71,6 +71,30 @@ export async function produtosRoutes(app: FastifyInstance) {
     }
   });
 
+  app.post("/api/produtos/bulk", async (request, reply) => {
+    try {
+      const rows = produtoSchema.array().parse(request.body);
+      const created = await Promise.all(
+        rows.map((row) =>
+          app.prisma.produto.create({
+            data: {
+              userId: request.user.sub,
+              nome: row.nome.trim(),
+              categoria: row.categoria.trim(),
+              preco: row.preco,
+              receita: row.receita,
+              modoPreparo: row.modoPreparo ?? [],
+              materiaisNecessarios: row.materiaisNecessarios ?? [],
+            },
+          }),
+        ),
+      );
+      return reply.status(201).send(created);
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
   app.delete<{ Params: { id: string } }>("/api/produtos/:id", async (request, reply) => {
     try {
       const existing = await app.prisma.produto.findFirst({

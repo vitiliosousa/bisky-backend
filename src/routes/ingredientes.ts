@@ -44,6 +44,20 @@ export async function ingredientesRoutes(app: FastifyInstance) {
     }
   });
 
+  app.post("/api/ingredientes/bulk", async (request, reply) => {
+    try {
+      const rows = ingredienteSchema.array().parse(request.body);
+      const created = await Promise.all(
+        rows.map((row) =>
+          app.prisma.ingrediente.create({ data: { userId: request.user.sub, ...row } }),
+        ),
+      );
+      return reply.status(201).send(created);
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
   app.delete<{ Params: { id: string } }>("/api/ingredientes/:id", async (request, reply) => {
     try {
       const existing = await app.prisma.ingrediente.findFirst({
