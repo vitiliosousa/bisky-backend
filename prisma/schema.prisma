@@ -6,6 +6,8 @@ datasource db {
   provider = "postgresql"
 }
 
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
 enum Unidade {
   kg
   g
@@ -39,23 +41,138 @@ enum TipoMovimento {
   saida
 }
 
-model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  passwordHash String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+enum EstadoEmpresa {
+  ativa
+  trial
+  suspensa
+  expirada
+}
 
-  profile      Profile?
+enum PerfilUtilizador {
+  administrador
+  gerente
+  funcionario
+  caixa
+}
+
+enum TipoAuditoria {
+  empresa_criada
+  empresa_suspensa
+  empresa_reativada
+  empresa_expirada
+  plano_alterado
+  acesso_renovado
+  validade_alterada
+  utilizador_criado
+  utilizador_bloqueado
+  utilizador_desbloqueado
+  senha_redefinida
+  sessao_suporte_iniciada
+  sessao_suporte_terminada
+}
+
+// ─── Planos ───────────────────────────────────────────────────────────────────
+
+model Plano {
+  id              String      @id @default(cuid())
+  nome            String
+  descricao       String      @default("")
+  maxUtilizadores Int?
+  maxPedidos      Int?
+  preco           Float
+  ativo           Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+
+  empresas    Empresa[]
+  activacoes  Activacao[]
+}
+
+// ─── Empresa (tenant raiz) ────────────────────────────────────────────────────
+
+model Empresa {
+  id            String        @id @default(cuid())
+  nome          String
+  responsavel   String
+  email         String?       @unique
+  telefone      String        @default("")
+  endereco      String        @default("")
+  estado        EstadoEmpresa @default(trial)
+  dataExpiracao DateTime
+  planoId       String
+  plano         Plano         @relation(fields: [planoId], references: [id])
+  createdAt     DateTime      @default(now())
+
+  utilizadores User[]
+  activacoes   Activacao[]
+  auditoria    AuditoriaAdmin[]
+
   clientes     Cliente[]
-  produtos     Produto[]
   ingredientes Ingrediente[]
+  produtos     Produto[]
   pedidos      Pedido[]
   movimentos   MovimentoCaixa[]
   contasPagar  ContaPagar[]
   eventos      EventoCalendario[]
   perdas       Perda[]
   materiais    Material[]
+}
+
+// ─── Activação (subscrição activa por empresa) ────────────────────────────────
+
+model Activacao {
+  id         String   @id @default(cuid())
+  empresaId  String
+  empresa    Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  planoId    String
+  plano      Plano    @relation(fields: [planoId], references: [id])
+  dataInicio DateTime
+  dataFim    DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([empresaId])
+}
+
+// ─── Auditoria admin ──────────────────────────────────────────────────────────
+
+model AuditoriaAdmin {
+  id        String        @id @default(cuid())
+  tipo      TipoAuditoria
+  descricao String
+  dataHora  DateTime      @default(now())
+  empresaId String?
+  empresa   Empresa?      @relation(fields: [empresaId], references: [id], onDelete: SetNull)
+  adminId   String?
+
+  @@index([empresaId])
+}
+
+// ─── Configuração do sistema ──────────────────────────────────────────────────
+
+model ConfiguracaoSistema {
+  id           String @id @default(cuid())
+  nomeSistema  String @default("Bisky")
+  emailSuporte String @default("suporte@bisky.mz")
+  diasAviso    Int    @default(7)
+}
+
+// ─── Utilizador ───────────────────────────────────────────────────────────────
+
+model User {
+  id           String            @id @default(cuid())
+  email        String            @unique
+  passwordHash String
+  empresaId    String?
+  empresa      Empresa?          @relation(fields: [empresaId], references: [id], onDelete: SetNull)
+  perfil       PerfilUtilizador  @default(administrador)
+  bloqueado    Boolean           @default(false)
+  isAdmin      Boolean           @default(false)
+  ultimoAcesso DateTime?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  profile Profile?
+
+  @@index([empresaId])
 }
 
 model Profile {
@@ -65,27 +182,27 @@ model Profile {
   nome     String
   telefone String @default("")
   endereco String @default("")
-  negocio  String @default("")
-  papel    String @default("Confeiteira")
   bio      String @default("")
 }
 
-model Cliente {
-  id       String @id @default(cuid())
-  userId   String
-  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  nome     String
-  telefone String @default("")
-  endereco String @default("")
-  pedidos  Pedido[]
+// ─── Dados da empresa ─────────────────────────────────────────────────────────
 
-  @@index([userId])
+model Cliente {
+  id        String  @id @default(cuid())
+  empresaId String
+  empresa   Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  nome      String
+  telefone  String  @default("")
+  endereco  String  @default("")
+  pedidos   Pedido[]
+
+  @@index([empresaId])
 }
 
 model Ingrediente {
   id               String   @id @default(cuid())
-  userId           String
-  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  empresaId        String
+  empresa          Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   nome             String
   quantidadeAtual  Float
   unidade          Unidade
@@ -94,28 +211,28 @@ model Ingrediente {
   estoqueMinimo    Float
   perdas           Perda[]
 
-  @@index([userId])
+  @@index([empresaId])
 }
 
 model Produto {
-  id                   String @id @default(cuid())
-  userId               String
-  user                 User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                   String  @id @default(cuid())
+  empresaId            String
+  empresa              Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   nome                 String
   categoria            String
   preco                Float
-  receita              Json   @default("[]")
-  modoPreparo          Json   @default("[]")
-  materiaisNecessarios Json   @default("[]")
+  receita              Json    @default("[]")
+  modoPreparo          Json    @default("[]")
+  materiaisNecessarios Json    @default("[]")
   perdas               Perda[]
 
-  @@index([userId])
+  @@index([empresaId])
 }
 
 model Pedido {
   id               String       @id @default(cuid())
-  userId           String
-  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  empresaId        String
+  empresa          Empresa      @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   clienteId        String
   cliente          Cliente      @relation(fields: [clienteId], references: [id], onDelete: Restrict)
   itens            Json
@@ -128,55 +245,55 @@ model Pedido {
   estoqueConsumido Boolean      @default(false)
   eventos          EventoCalendario[]
 
-  @@index([userId])
+  @@index([empresaId])
   @@index([clienteId])
 }
 
 model MovimentoCaixa {
   id        String        @id @default(cuid())
-  userId    String
-  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  empresaId String
+  empresa   Empresa       @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   tipo      TipoMovimento
   descricao String
   valor     Float
   data      String
   categoria String
 
-  @@index([userId])
+  @@index([empresaId])
 }
 
 model ContaPagar {
-  id          String  @id @default(cuid())
-  userId      String
-  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  fornecedor  String
-  descricao   String  @default("")
-  valor       Float
-  vencimento  String
-  paga        Boolean @default(false)
-  recorrente  Boolean @default(false)
+  id         String  @id @default(cuid())
+  empresaId  String
+  empresa    Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  fornecedor String
+  descricao  String  @default("")
+  valor      Float
+  vencimento String
+  paga       Boolean @default(false)
+  recorrente Boolean @default(false)
 
-  @@index([userId])
+  @@index([empresaId])
 }
 
 model EventoCalendario {
-  id       String     @id @default(cuid())
-  userId   String
-  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  titulo   String
-  data     String
-  hora     String?
-  tipo     TipoEvento
-  pedidoId String?
-  pedido   Pedido?    @relation(fields: [pedidoId], references: [id], onDelete: SetNull)
+  id        String     @id @default(cuid())
+  empresaId String
+  empresa   Empresa    @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  titulo    String
+  data      String
+  hora      String?
+  tipo      TipoEvento
+  pedidoId  String?
+  pedido    Pedido?    @relation(fields: [pedidoId], references: [id], onDelete: SetNull)
 
-  @@index([userId])
+  @@index([empresaId])
 }
 
 model Perda {
   id            String       @id @default(cuid())
-  userId        String
-  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  empresaId     String
+  empresa       Empresa      @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   tipo          TipoPerda    @default(ingrediente)
   ingredienteId String?
   ingrediente   Ingrediente? @relation(fields: [ingredienteId], references: [id], onDelete: Restrict)
@@ -186,13 +303,13 @@ model Perda {
   motivo        String
   data          String
 
-  @@index([userId])
+  @@index([empresaId])
 }
 
 model Material {
-  id            String @id @default(cuid())
-  userId        String
-  user          User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id            String  @id @default(cuid())
+  empresaId     String
+  empresa       Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
   nome          String
   categoria     String
   quantidade    Float
@@ -200,5 +317,5 @@ model Material {
   precoUnitario Float
   estoqueMinimo Float
 
-  @@index([userId])
+  @@index([empresaId])
 }

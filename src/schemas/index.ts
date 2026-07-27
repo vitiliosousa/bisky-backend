@@ -30,8 +30,6 @@ export const profileSchema = z.object({
   nome: z.string().min(1),
   telefone: z.string().optional(),
   endereco: z.string().optional(),
-  negocio: z.string().optional(),
-  papel: z.string().optional(),
   bio: z.string().optional(),
 });
 

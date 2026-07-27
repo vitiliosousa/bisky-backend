@@ -19,10 +19,7 @@ function parseJsonArray(value: unknown): unknown[] {
   return [];
 }
 
-function resolveItens(
-  bodyItens: unknown,
-  existingItens: unknown,
-): Prisma.InputJsonValue {
+function resolveItens(bodyItens: unknown, existingItens: unknown): Prisma.InputJsonValue {
   const fromBody = parseJsonArray(bodyItens);
   if (fromBody.length) return fromBody as Prisma.InputJsonValue;
   return parseJsonArray(existingItens) as Prisma.InputJsonValue;
@@ -33,10 +30,9 @@ export async function pedidosRoutes(app: FastifyInstance) {
 
   app.get("/api/pedidos", async (request, reply) => {
     try {
-      return app.prisma.pedido.findMany({
-        where: { userId: request.user.sub },
-        orderBy: { criadoEm: "desc" },
-      });
+      const empresaId = request.user.empresaId;
+      if (!empresaId) throw new AppError(403, "Sem empresa associada.");
+      return app.prisma.pedido.findMany({ where: { empresaId }, orderBy: { criadoEm: "desc" } });
     } catch (error) {
       return sendError(reply, error);
     }
@@ -44,9 +40,9 @@ export async function pedidosRoutes(app: FastifyInstance) {
 
   app.get<{ Params: { id: string } }>("/api/pedidos/:id", async (request, reply) => {
     try {
-      const pedido = await app.prisma.pedido.findFirst({
-        where: { id: request.params.id, userId: request.user.sub },
-      });
+      const empresaId = request.user.empresaId;
+      if (!empresaId) throw new AppError(403, "Sem empresa associada.");
+      const pedido = await app.prisma.pedido.findFirst({ where: { id: request.params.id, empresaId } });
       if (!pedido) throw new AppError(404, "Pedido não encontrado.");
       return pedido;
     } catch (error) {
@@ -57,16 +53,15 @@ export async function pedidosRoutes(app: FastifyInstance) {
   app.post("/api/pedidos", async (request, reply) => {
     try {
       const body = pedidoSchema.parse(request.body);
-      const userId = request.user.sub;
+      const empresaId = request.user.empresaId;
+      if (!empresaId) throw new AppError(403, "Sem empresa associada.");
 
-      const cliente = await app.prisma.cliente.findFirst({
-        where: { id: body.clienteId, userId },
-      });
+      const cliente = await app.prisma.cliente.findFirst({ where: { id: body.clienteId, empresaId } });
       if (!cliente) throw new AppError(400, "Cliente inválido.");
 
       const pedido = await app.prisma.pedido.create({
         data: {
-          userId,
+          empresaId,
           clienteId: body.clienteId,
           itens: body.itens,
           dataEntrega: body.dataEntrega,
@@ -86,25 +81,18 @@ export async function pedidosRoutes(app: FastifyInstance) {
 
   app.put<{ Params: { id: string } }>("/api/pedidos/:id", async (request, reply) => {
     try {
-      const body = pedidoSchema
-        .extend({ itens: z.array(itemPedidoSchema).optional() })
-        .parse(request.body);
-      const userId = request.user.sub;
+      const body = pedidoSchema.extend({ itens: z.array(itemPedidoSchema).optional() }).parse(request.body);
+      const empresaId = request.user.empresaId;
+      if (!empresaId) throw new AppError(403, "Sem empresa associada.");
 
-      const existing = await app.prisma.pedido.findFirst({
-        where: { id: request.params.id, userId },
-      });
+      const existing = await app.prisma.pedido.findFirst({ where: { id: request.params.id, empresaId } });
       if (!existing) throw new AppError(404, "Pedido não encontrado.");
 
-      const cliente = await app.prisma.cliente.findFirst({
-        where: { id: body.clienteId, userId },
-      });
+      const cliente = await app.prisma.cliente.findFirst({ where: { id: body.clienteId, empresaId } });
       if (!cliente) throw new AppError(400, "Cliente inválido.");
 
       const itens = resolveItens(body.itens, existing.itens);
-      if (!Array.isArray(itens) || !itens.length) {
-        throw new AppError(400, "Pedido sem itens.");
-      }
+      if (!Array.isArray(itens) || !itens.length) throw new AppError(400, "Pedido sem itens.");
 
       return app.prisma.pedido.update({
         where: { id: existing.id },
@@ -126,9 +114,9 @@ export async function pedidosRoutes(app: FastifyInstance) {
 
   app.delete<{ Params: { id: string } }>("/api/pedidos/:id", async (request, reply) => {
     try {
-      const existing = await app.prisma.pedido.findFirst({
-        where: { id: request.params.id, userId: request.user.sub },
-      });
+      const empresaId = request.user.empresaId;
+      if (!empresaId) throw new AppError(403, "Sem empresa associada.");
+      const existing = await app.prisma.pedido.findFirst({ where: { id: request.params.id, empresaId } });
       if (!existing) throw new AppError(404, "Pedido não encontrado.");
       await app.prisma.pedido.delete({ where: { id: existing.id } });
       return reply.status(204).send();
@@ -137,73 +125,53 @@ export async function pedidosRoutes(app: FastifyInstance) {
     }
   });
 
-  app.post<{ Params: { id: string } }>(
-    "/api/pedidos/:id/consumir",
-    async (request, reply) => {
-      try {
-        const userId = request.user.sub;
-        const pedido = await app.prisma.pedido.findFirst({
-          where: { id: request.params.id, userId },
-        });
-        if (!pedido) throw new AppError(404, "Pedido não encontrado.");
-        if (pedido.estado === "cancelado")
-          throw new AppError(400, "Pedido cancelado — sem consumo.");
-        if (pedido.estoqueConsumido)
-          throw new AppError(400, "O estoque já foi aplicado a este pedido.");
+  app.post<{ Params: { id: string } }>("/api/pedidos/:id/consumir", async (request, reply) => {
+    try {
+      const empresaId = request.user.empresaId;
+      if (!empresaId) throw new AppError(403, "Sem empresa associada.");
 
-        const [produtos, ingredientes, materiais] = await Promise.all([
-          app.prisma.produto.findMany({ where: { userId } }),
-          app.prisma.ingrediente.findMany({ where: { userId } }),
-          app.prisma.material.findMany({ where: { userId } }),
-        ]);
+      const pedido = await app.prisma.pedido.findFirst({ where: { id: request.params.id, empresaId } });
+      if (!pedido) throw new AppError(404, "Pedido não encontrado.");
+      if (pedido.estado === "cancelado") throw new AppError(400, "Pedido cancelado — sem consumo.");
+      if (pedido.estoqueConsumido) throw new AppError(400, "O estoque já foi aplicado a este pedido.");
 
-        const consumo = consumoDoPedido(pedido, produtos, ingredientes);
-        const insuf = consumo.find((c) => {
+      const [produtos, ingredientes, materiais] = await Promise.all([
+        app.prisma.produto.findMany({ where: { empresaId } }),
+        app.prisma.ingrediente.findMany({ where: { empresaId } }),
+        app.prisma.material.findMany({ where: { empresaId } }),
+      ]);
+
+      const consumo = consumoDoPedido(pedido, produtos, ingredientes);
+      const insuf = consumo.find((c) => {
+        const ing = ingredientes.find((i) => i.id === c.ingredienteId)!;
+        return ing.quantidadeAtual < c.quantidade;
+      });
+      if (insuf) throw new AppError(400, `Estoque insuficiente de ${insuf.nome}.`);
+
+      const mats = consumoMateriais(pedido, produtos);
+
+      await app.prisma.$transaction(async (tx) => {
+        for (const c of consumo) {
           const ing = ingredientes.find((i) => i.id === c.ingredienteId)!;
-          return ing.quantidadeAtual < c.quantidade;
-        });
-        if (insuf) {
-          throw new AppError(400, `Estoque insuficiente de ${insuf.nome}.`);
-        }
-
-        const mats = consumoMateriais(pedido, produtos);
-
-        await app.prisma.$transaction(async (tx) => {
-          for (const c of consumo) {
-            const ing = ingredientes.find((i) => i.id === c.ingredienteId)!;
-            await tx.ingrediente.update({
-              where: { id: ing.id },
-              data: {
-                quantidadeAtual:
-                  Math.round((ing.quantidadeAtual - c.quantidade) * 1000) / 1000,
-              },
-            });
-          }
-
-          for (const [materialId, qtd] of mats) {
-            const mat = materiais.find((m) => m.id === materialId);
-            if (!mat) continue;
-            await tx.material.update({
-              where: { id: mat.id },
-              data: {
-                quantidade: Math.max(
-                  0,
-                  Math.round((mat.quantidade - qtd) * 1000) / 1000,
-                ),
-              },
-            });
-          }
-
-          await tx.pedido.update({
-            where: { id: pedido.id },
-            data: { estoqueConsumido: true },
+          await tx.ingrediente.update({
+            where: { id: ing.id },
+            data: { quantidadeAtual: Math.round((ing.quantidadeAtual - c.quantidade) * 1000) / 1000 },
           });
-        });
+        }
+        for (const [materialId, qtd] of mats) {
+          const mat = materiais.find((m) => m.id === materialId);
+          if (!mat) continue;
+          await tx.material.update({
+            where: { id: mat.id },
+            data: { quantidade: Math.max(0, Math.round((mat.quantidade - qtd) * 1000) / 1000) },
+          });
+        }
+        await tx.pedido.update({ where: { id: pedido.id }, data: { estoqueConsumido: true } });
+      });
 
-        return { ok: true, msg: "Estoque e materiais actualizados com o consumo do pedido." };
-      } catch (error) {
-        return sendError(reply, error);
-      }
-    },
-  );
+      return { ok: true, msg: "Estoque e materiais actualizados com o consumo do pedido." };
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
 }

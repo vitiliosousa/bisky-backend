@@ -1,64 +1,41 @@
 import type { FastifyInstance } from "fastify";
 import { hashPassword, verifyPassword } from "../lib/crypto.js";
 import { AppError, sendError } from "../lib/http.js";
-import { loginSchema, registerSchema } from "../schemas/index.js";
+import { loginSchema } from "../schemas/index.js";
 
 export async function authRoutes(app: FastifyInstance) {
-  app.post("/auth/register", async (request, reply) => {
-    try {
-      const body = registerSchema.parse(request.body);
-      const exists = await app.prisma.user.findUnique({
-        where: { email: body.email.toLowerCase() },
-      });
-      if (exists) throw new AppError(409, "Email já registado.");
-
-      const passwordHash = await hashPassword(body.password);
-      const user = await app.prisma.user.create({
-        data: {
-          email: body.email.toLowerCase(),
-          passwordHash,
-          profile: {
-            create: {
-              nome: body.nome?.trim() || body.email.split("@")[0],
-            },
-          },
-        },
-        include: { profile: true },
-      });
-
-      const token = await reply.jwtSign({
-        sub: user.id,
-        email: user.email,
-      });
-
-      return reply.status(201).send({
-        token,
-        user: {
-          id: user.id,
-          email: user.email,
-          profile: user.profile,
-        },
-      });
-    } catch (error) {
-      return sendError(reply, error);
-    }
-  });
-
   app.post("/auth/login", async (request, reply) => {
     try {
       const body = loginSchema.parse(request.body);
       const user = await app.prisma.user.findUnique({
         where: { email: body.email.toLowerCase() },
-        include: { profile: true },
+        include: { profile: true, empresa: { include: { plano: true } } },
       });
       if (!user) throw new AppError(401, "Email ou senha incorretos.");
 
       const ok = await verifyPassword(body.password, user.passwordHash);
       if (!ok) throw new AppError(401, "Email ou senha incorretos.");
 
+      if (user.bloqueado) throw new AppError(403, "Conta bloqueada. Contacte o administrador.");
+
+      if (!user.isAdmin) {
+        if (!user.empresa) throw new AppError(403, "Empresa não encontrada. Contacte o suporte.");
+        if (user.empresa.estado === "suspensa") throw new AppError(403, "Empresa suspensa. Contacte o suporte.");
+        if (user.empresa.estado === "expirada") throw new AppError(403, "Subscrição expirada. Contacte o suporte para renovação.");
+      }
+
+      // Actualiza último acesso
+      await app.prisma.user.update({
+        where: { id: user.id },
+        data: { ultimoAcesso: new Date() },
+      });
+
       const token = await reply.jwtSign({
         sub: user.id,
         email: user.email,
+        empresaId: user.empresaId ?? null,
+        perfil: user.perfil ?? null,
+        isAdmin: user.isAdmin,
       });
 
       return {
@@ -66,6 +43,13 @@ export async function authRoutes(app: FastifyInstance) {
         user: {
           id: user.id,
           email: user.email,
+          empresaId: user.empresaId,
+          perfil: user.perfil,
+          isAdmin: user.isAdmin,
+          bloqueado: user.bloqueado,
+          empresa: user.empresa
+            ? { id: user.empresa.id, nome: user.empresa.nome, estado: user.empresa.estado, plano: user.empresa.plano?.nome }
+            : null,
           profile: user.profile,
         },
       };
@@ -78,14 +62,46 @@ export async function authRoutes(app: FastifyInstance) {
     try {
       const user = await app.prisma.user.findUnique({
         where: { id: request.user.sub },
-        include: { profile: true },
+        include: { profile: true, empresa: { include: { plano: true } } },
       });
       if (!user) throw new AppError(404, "Utilizador não encontrado.");
+      if (!user.isAdmin && user.empresa) {
+        if (user.empresa.estado === "suspensa") throw new AppError(403, "Empresa suspensa. Contacte o suporte.");
+        if (user.empresa.estado === "expirada") throw new AppError(403, "Subscrição expirada. Contacte o suporte para renovação.");
+      }
       return {
         id: user.id,
         email: user.email,
+        empresaId: user.empresaId,
+        perfil: user.perfil,
+        isAdmin: user.isAdmin,
+        bloqueado: user.bloqueado,
+        empresa: user.empresa
+          ? { id: user.empresa.id, nome: user.empresa.nome, estado: user.empresa.estado, plano: user.empresa.plano?.nome }
+          : null,
         profile: user.profile,
       };
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  // Rota interna: alterar a própria senha
+  app.patch("/auth/change-password", { onRequest: [app.authenticate] }, async (request, reply) => {
+    try {
+      const { senhaAtual, novaSenha } = request.body as { senhaAtual: string; novaSenha: string };
+      const user = await app.prisma.user.findUnique({ where: { id: request.user.sub } });
+      if (!user) throw new AppError(404, "Utilizador não encontrado.");
+
+      const ok = await verifyPassword(senhaAtual, user.passwordHash);
+      if (!ok) throw new AppError(401, "Senha actual incorreta.");
+      if (novaSenha.length < 6) throw new AppError(400, "A nova senha deve ter pelo menos 6 caracteres.");
+
+      await app.prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash: await hashPassword(novaSenha) },
+      });
+      return { ok: true };
     } catch (error) {
       return sendError(reply, error);
     }

@@ -16,11 +16,15 @@ import { pedidosRoutes } from "./routes/pedidos.js";
 import { perdasRoutes } from "./routes/perdas.js";
 import { produtosRoutes } from "./routes/produtos.js";
 import { profileRoutes } from "./routes/profile.js";
+import { adminEmpresasRoutes } from "./routes/admin/empresas.js";
+import { adminUtilizadoresRoutes } from "./routes/admin/utilizadores.js";
+import { adminPlanosRoutes } from "./routes/admin/planos.js";
+import { adminActivacoesRoutes } from "./routes/admin/activacoes.js";
+import { adminAuditoriaRoutes } from "./routes/admin/auditoria.js";
+import { adminConfiguracoesRoutes } from "./routes/admin/configuracoes.js";
 
 export async function buildApp(env: Env) {
-  const app = Fastify({
-    logger: true,
-  });
+  const app = Fastify({ logger: true });
 
   await app.register(cors, {
     origin: env.CORS_ORIGIN,
@@ -29,16 +33,17 @@ export async function buildApp(env: Env) {
     allowedHeaders: ["Content-Type", "Authorization"],
   });
 
-  await app.register(jwt, {
-    secret: env.JWT_SECRET,
-  });
+  await app.register(jwt, { secret: env.JWT_SECRET });
 
   await registerPrisma(app);
   registerAuth(app);
 
   app.get("/health", async () => ({ status: "ok", service: "bisky-backend" }));
 
+  // Rotas públicas / auth
   await app.register(authRoutes);
+
+  // Rotas da app (empresa-scoped)
   await app.register(profileRoutes);
   await app.register(bootstrapRoutes);
   await app.register(clientesRoutes);
@@ -50,6 +55,14 @@ export async function buildApp(env: Env) {
   await app.register(eventosRoutes);
   await app.register(perdasRoutes);
   await app.register(materiaisRoutes);
+
+  // Rotas de admin (isAdmin guard)
+  await app.register(adminEmpresasRoutes);
+  await app.register(adminUtilizadoresRoutes);
+  await app.register(adminPlanosRoutes);
+  await app.register(adminActivacoesRoutes);
+  await app.register(adminAuditoriaRoutes);
+  await app.register(adminConfiguracoesRoutes);
 
   return app;
 }

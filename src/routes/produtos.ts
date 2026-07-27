@@ -7,10 +7,9 @@ export async function produtosRoutes(app: FastifyInstance) {
 
   app.get("/api/produtos", async (request, reply) => {
     try {
-      return app.prisma.produto.findMany({
-        where: { userId: request.user.sub },
-        orderBy: { nome: "asc" },
-      });
+      const empresaId = request.user.empresaId;
+      if (!empresaId) throw new AppError(403, "Sem empresa associada.");
+      return app.prisma.produto.findMany({ where: { empresaId }, orderBy: { nome: "asc" } });
     } catch (error) {
       return sendError(reply, error);
     }
@@ -18,9 +17,9 @@ export async function produtosRoutes(app: FastifyInstance) {
 
   app.get<{ Params: { id: string } }>("/api/produtos/:id", async (request, reply) => {
     try {
-      const produto = await app.prisma.produto.findFirst({
-        where: { id: request.params.id, userId: request.user.sub },
-      });
+      const empresaId = request.user.empresaId;
+      if (!empresaId) throw new AppError(403, "Sem empresa associada.");
+      const produto = await app.prisma.produto.findFirst({ where: { id: request.params.id, empresaId } });
       if (!produto) throw new AppError(404, "Produto não encontrado.");
       return produto;
     } catch (error) {
@@ -30,16 +29,18 @@ export async function produtosRoutes(app: FastifyInstance) {
 
   app.post("/api/produtos", async (request, reply) => {
     try {
+      const empresaId = request.user.empresaId;
+      if (!empresaId) throw new AppError(403, "Sem empresa associada.");
       const body = produtoSchema.parse(request.body);
       const produto = await app.prisma.produto.create({
         data: {
-          userId: request.user.sub,
+          empresaId,
           nome: body.nome.trim(),
           categoria: body.categoria.trim(),
           preco: body.preco,
-          receita: body.receita,
-          modoPreparo: body.modoPreparo ?? [],
-          materiaisNecessarios: body.materiaisNecessarios ?? [],
+          receita: JSON.stringify(body.receita ?? []),
+          modoPreparo: JSON.stringify(body.modoPreparo ?? []),
+          materiaisNecessarios: JSON.stringify(body.materiaisNecessarios ?? []),
         },
       });
       return reply.status(201).send(produto);
@@ -50,10 +51,10 @@ export async function produtosRoutes(app: FastifyInstance) {
 
   app.put<{ Params: { id: string } }>("/api/produtos/:id", async (request, reply) => {
     try {
+      const empresaId = request.user.empresaId;
+      if (!empresaId) throw new AppError(403, "Sem empresa associada.");
       const body = produtoSchema.parse(request.body);
-      const existing = await app.prisma.produto.findFirst({
-        where: { id: request.params.id, userId: request.user.sub },
-      });
+      const existing = await app.prisma.produto.findFirst({ where: { id: request.params.id, empresaId } });
       if (!existing) throw new AppError(404, "Produto não encontrado.");
       return app.prisma.produto.update({
         where: { id: existing.id },
@@ -61,9 +62,9 @@ export async function produtosRoutes(app: FastifyInstance) {
           nome: body.nome.trim(),
           categoria: body.categoria.trim(),
           preco: body.preco,
-          receita: body.receita,
-          modoPreparo: body.modoPreparo ?? [],
-          materiaisNecessarios: body.materiaisNecessarios ?? [],
+          receita: JSON.stringify(body.receita ?? []),
+          modoPreparo: JSON.stringify(body.modoPreparo ?? []),
+          materiaisNecessarios: JSON.stringify(body.materiaisNecessarios ?? []),
         },
       });
     } catch (error) {
@@ -71,35 +72,11 @@ export async function produtosRoutes(app: FastifyInstance) {
     }
   });
 
-  app.post("/api/produtos/bulk", async (request, reply) => {
-    try {
-      const rows = produtoSchema.array().parse(request.body);
-      const created = await Promise.all(
-        rows.map((row) =>
-          app.prisma.produto.create({
-            data: {
-              userId: request.user.sub,
-              nome: row.nome.trim(),
-              categoria: row.categoria.trim(),
-              preco: row.preco,
-              receita: row.receita,
-              modoPreparo: row.modoPreparo ?? [],
-              materiaisNecessarios: row.materiaisNecessarios ?? [],
-            },
-          }),
-        ),
-      );
-      return reply.status(201).send(created);
-    } catch (error) {
-      return sendError(reply, error);
-    }
-  });
-
   app.delete<{ Params: { id: string } }>("/api/produtos/:id", async (request, reply) => {
     try {
-      const existing = await app.prisma.produto.findFirst({
-        where: { id: request.params.id, userId: request.user.sub },
-      });
+      const empresaId = request.user.empresaId;
+      if (!empresaId) throw new AppError(403, "Sem empresa associada.");
+      const existing = await app.prisma.produto.findFirst({ where: { id: request.params.id, empresaId } });
       if (!existing) throw new AppError(404, "Produto não encontrado.");
       await app.prisma.produto.delete({ where: { id: existing.id } });
       return reply.status(204).send();

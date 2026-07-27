@@ -7,9 +7,7 @@ export async function profileRoutes(app: FastifyInstance) {
 
   app.get("/api/profile", async (request, reply) => {
     try {
-      const profile = await app.prisma.profile.findUnique({
-        where: { userId: request.user.sub },
-      });
+      const profile = await app.prisma.profile.findUnique({ where: { userId: request.user.sub } });
       if (!profile) throw new AppError(404, "Perfil não encontrado.");
       return profile;
     } catch (error) {
@@ -26,8 +24,6 @@ export async function profileRoutes(app: FastifyInstance) {
           nome: body.nome.trim(),
           telefone: body.telefone?.trim() ?? "",
           endereco: body.endereco?.trim() ?? "",
-          negocio: body.negocio?.trim() ?? "",
-          papel: body.papel?.trim() ?? "Confeiteira",
           bio: body.bio?.trim() ?? "",
         },
       });
