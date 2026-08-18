@@ -41,6 +41,7 @@ export async function produtosRoutes(app: FastifyInstance) {
           receita: JSON.stringify(body.receita ?? []),
           modoPreparo: JSON.stringify(body.modoPreparo ?? []),
           materiaisNecessarios: JSON.stringify(body.materiaisNecessarios ?? []),
+          tempoPreparoHoras: body.tempoPreparoHoras ?? 0,
         },
       });
       return reply.status(201).send(produto);
@@ -65,6 +66,7 @@ export async function produtosRoutes(app: FastifyInstance) {
           receita: JSON.stringify(body.receita ?? []),
           modoPreparo: JSON.stringify(body.modoPreparo ?? []),
           materiaisNecessarios: JSON.stringify(body.materiaisNecessarios ?? []),
+          tempoPreparoHoras: body.tempoPreparoHoras ?? 0,
         },
       });
     } catch (error) {

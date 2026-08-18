@@ -8,6 +8,7 @@ import { authRoutes } from "./routes/auth.js";
 import { bootstrapRoutes } from "./routes/bootstrap.js";
 import { clientesRoutes } from "./routes/clientes.js";
 import { contasPagarRoutes } from "./routes/contas-pagar.js";
+import { equipaRoutes } from "./routes/equipa.js";
 import { eventosRoutes } from "./routes/eventos.js";
 import { ingredientesRoutes } from "./routes/ingredientes.js";
 import { materiaisRoutes } from "./routes/materiais.js";
@@ -55,6 +56,7 @@ export async function buildApp(env: Env) {
   await app.register(eventosRoutes);
   await app.register(perdasRoutes);
   await app.register(materiaisRoutes);
+  await app.register(equipaRoutes);
 
   // Rotas de admin (isAdmin guard)
   await app.register(adminEmpresasRoutes);

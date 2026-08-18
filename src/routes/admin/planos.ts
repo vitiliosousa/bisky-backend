@@ -9,6 +9,10 @@ const planoSchema = z.object({
   maxPedidos: z.number().int().positive().nullable().optional(),
   preco: z.number().positive(),
   ativo: z.boolean().optional(),
+  temContasFinanceiras: z.boolean().optional(),
+  temRelatoriosAvancados: z.boolean().optional(),
+  temExportacao: z.boolean().optional(),
+  temEquipa: z.boolean().optional(),
 });
 
 export async function adminPlanosRoutes(app: FastifyInstance) {
@@ -40,6 +44,10 @@ export async function adminPlanosRoutes(app: FastifyInstance) {
           maxPedidos: body.maxPedidos ?? null,
           preco: body.preco,
           ativo: body.ativo ?? true,
+          temContasFinanceiras: body.temContasFinanceiras ?? true,
+          temRelatoriosAvancados: body.temRelatoriosAvancados ?? true,
+          temExportacao: body.temExportacao ?? true,
+          temEquipa: body.temEquipa ?? true,
         },
       });
       return reply.status(201).send(plano);

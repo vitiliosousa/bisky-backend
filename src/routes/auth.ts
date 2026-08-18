@@ -3,6 +3,50 @@ import { hashPassword, verifyPassword } from "../lib/crypto.js";
 import { AppError, sendError } from "../lib/http.js";
 import { loginSchema } from "../schemas/index.js";
 
+type PlanoFlags = {
+  nome: string;
+  maxUtilizadores: number | null;
+  temContasFinanceiras: boolean;
+  temRelatoriosAvancados: boolean;
+  temExportacao: boolean;
+  temEquipa: boolean;
+};
+
+type EmpresaComPlano = {
+  id: string;
+  nome: string;
+  estado: string;
+  plano: PlanoFlags | null;
+} | null;
+
+function empresaResponse(
+  empresa: {
+    id: string;
+    nome: string;
+    estado: string;
+    plano: PlanoFlags | null;
+  } | null,
+): EmpresaComPlano {
+  if (!empresa) return null;
+  // Durante o trial há acesso total, independentemente do plano associado.
+  const emTrial = empresa.estado === "trial";
+  return {
+    id: empresa.id,
+    nome: empresa.nome,
+    estado: empresa.estado,
+    plano: empresa.plano
+      ? {
+          nome: empresa.plano.nome,
+          maxUtilizadores: empresa.plano.maxUtilizadores,
+          temContasFinanceiras: emTrial || empresa.plano.temContasFinanceiras,
+          temRelatoriosAvancados: emTrial || empresa.plano.temRelatoriosAvancados,
+          temExportacao: emTrial || empresa.plano.temExportacao,
+          temEquipa: emTrial || empresa.plano.temEquipa,
+        }
+      : null,
+  };
+}
+
 export async function authRoutes(app: FastifyInstance) {
   app.post("/auth/login", async (request, reply) => {
     try {
@@ -47,9 +91,7 @@ export async function authRoutes(app: FastifyInstance) {
           perfil: user.perfil,
           isAdmin: user.isAdmin,
           bloqueado: user.bloqueado,
-          empresa: user.empresa
-            ? { id: user.empresa.id, nome: user.empresa.nome, estado: user.empresa.estado, plano: user.empresa.plano?.nome }
-            : null,
+          empresa: empresaResponse(user.empresa),
           profile: user.profile,
         },
       };

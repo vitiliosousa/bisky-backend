@@ -5,15 +5,14 @@
  *   Email:  admin@bisky.co
  *   Senha:  admin123
  *
- * Empresa 1 – "Doces da Ana" (trial, 30 dias restantes, Pro)
+ * Empresa 1 – "Doces da Ana" (trial, 30 dias restantes, Bisky Pro)
  *   Admin:       ana@docesdaana.co / teste123
  *   Funcionário: funcionario@docesdaana.co / teste123
  *
- * Empresa 2 – "Bolos da Joana" (ativa, 60 dias restantes, Starter)
+ * Empresa 2 – "Bolos da Joana" (ativa, 60 dias restantes, Bisky Start — 1 utilizador)
  *   Admin:       joana@bolosdajoana.co / teste123
- *   Gerente:     gerente@bolosdajoana.co / teste123
  *
- * Empresa 3 – "Pastelaria Nhangue" (trial, 5 dias restantes, Pro)
+ * Empresa 3 – "Pastelaria Nhangue" (trial, 5 dias restantes, Bisky Pro)
  *   Admin:       admin@pastelarianhangue.co / teste123
  *   Funcionário: staff@pastelarianhangue.co / teste123
  *
@@ -85,9 +84,9 @@ async function main() {
   // ── Planos ──────────────────────────────────────────────────────────────────
   console.log("📋  Planos…");
   const [planoStarter, planoPro, planoEnterprise] = await Promise.all([
-    prisma.plano.create({ data: { nome: "Starter",    descricao: "Para negócios a começar",      maxUtilizadores: 2,    maxPedidos: 100,  preco: 599,  ativo: true } }),
-    prisma.plano.create({ data: { nome: "Pro",        descricao: "Para negócios em crescimento", maxUtilizadores: 10,   maxPedidos: null, preco: 1599, ativo: true } }),
-    prisma.plano.create({ data: { nome: "Enterprise", descricao: "Para grandes operações",       maxUtilizadores: null, maxPedidos: null, preco: 3999, ativo: true } }),
+    prisma.plano.create({ data: { nome: "Bisky Start", descricao: "Para organizar o dia a dia da confeitaria",  maxUtilizadores: 1,    maxPedidos: null, preco: 349, ativo: true, temContasFinanceiras: true,  temRelatoriosAvancados: false, temExportacao: false, temEquipa: false } }),
+    prisma.plano.create({ data: { nome: "Bisky Pro",   descricao: "Para crescer com mais controlo financeiro", maxUtilizadores: 10,   maxPedidos: null, preco: 549, ativo: true, temContasFinanceiras: true,  temRelatoriosAvancados: true,  temExportacao: true,  temEquipa: true  } }),
+    prisma.plano.create({ data: { nome: "Enterprise",  descricao: "Para grandes operações",                    maxUtilizadores: null, maxPedidos: null, preco: 3999, ativo: false, temContasFinanceiras: true,  temRelatoriosAvancados: true,  temExportacao: true,  temEquipa: true  } }),
   ]);
 
   const hash = await bcrypt.hash("teste123", 12);
@@ -219,7 +218,7 @@ async function main() {
   ]);
 
   // ══════════════════════════════════════════════════════════════════════════════
-  // EMPRESA 2 – Bolos da Joana (ativa, 60 dias, Starter) — sem email
+  // EMPRESA 2 – Bolos da Joana (ativa, 60 dias, Bisky Start) — sem email
   // ══════════════════════════════════════════════════════════════════════════════
   console.log("🏢  Empresa 2 – Bolos da Joana…");
   const expJoana = daysFrom(HOJE, 60);
@@ -236,14 +235,12 @@ async function main() {
     },
   });
   await prisma.activacao.create({ data: { empresaId: empresa2.id, planoId: planoStarter.id, dataInicio: daysFrom(HOJE, -30), dataFim: expJoana } });
-  await prisma.auditoriaAdmin.create({ data: { tipo: "empresa_criada", descricao: `Empresa "Bolos da Joana" criada. Plano: Starter. Estado: ativa.`, empresaId: empresa2.id } });
+  await prisma.auditoriaAdmin.create({ data: { tipo: "empresa_criada", descricao: `Empresa "Bolos da Joana" criada. Plano: Bisky Start. Estado: ativa.`, empresaId: empresa2.id } });
 
   const eid2 = empresa2.id;
 
-  await Promise.all([
-    prisma.user.create({ data: { email: "joana@bolosdajoana.co",   passwordHash: hash, empresaId: eid2, perfil: "administrador", profile: { create: { nome: "Joana Mateus",   telefone: "+258 82 987 6543", bio: "Confeiteira especializada em bolos personalizados." } } } }),
-    prisma.user.create({ data: { email: "gerente@bolosdajoana.co", passwordHash: hash, empresaId: eid2, perfil: "gerente",       profile: { create: { nome: "Rute Assistente" } } } }),
-  ]);
+  // Bisky Start permite só 1 utilizador — Joana é o único.
+  await prisma.user.create({ data: { email: "joana@bolosdajoana.co", passwordHash: hash, empresaId: eid2, perfil: "administrador", profile: { create: { nome: "Joana Mateus", telefone: "+258 82 987 6543", bio: "Confeiteira especializada em bolos personalizados." } } } });
 
   const [far2, ac2, mant2, ov2, choc2, leit2] = await Promise.all([
     prisma.ingrediente.create({ data: { empresaId: eid2, nome: "Farinha",         quantidadeAtual: 5,   unidade: "kg", precoCompra: 350, quantidadeCompra: 25, estoqueMinimo: 3 } }),
@@ -348,7 +345,7 @@ async function main() {
     },
   });
   await prisma.activacao.create({ data: { empresaId: empresa4.id, planoId: planoStarter.id, dataInicio: daysFrom(HOJE, -90), dataFim: expYara } });
-  await prisma.auditoriaAdmin.create({ data: { tipo: "empresa_criada",   descricao: `Empresa "Confeitaria Yara" criada. Plano: Starter. Estado: ativa.`, empresaId: empresa4.id } });
+  await prisma.auditoriaAdmin.create({ data: { tipo: "empresa_criada",   descricao: `Empresa "Confeitaria Yara" criada. Plano: Bisky Start. Estado: ativa.`, empresaId: empresa4.id } });
   await prisma.auditoriaAdmin.create({ data: { tipo: "empresa_suspensa", descricao: `Empresa "Confeitaria Yara" suspensa por falta de pagamento.`,    empresaId: empresa4.id } });
 
   const eid4 = empresa4.id;
@@ -424,15 +421,14 @@ async function main() {
   console.log("│  ADMIN DO SISTEMA                                                       │");
   console.log("│  admin@bisky.co  /  admin123                                            │");
   console.log("├─────────────────────────────────────────────────────────────────────────┤");
-  console.log("│  EMPRESA 1 — Doces da Ana  (trial, 30 dias, Pro)                        │");
+  console.log("│  EMPRESA 1 — Doces da Ana  (trial, 30 dias, Bisky Pro)                  │");
   console.log("│  ana@docesdaana.co  /  teste123          — admin                        │");
   console.log("│  funcionario@docesdaana.co  /  teste123  — funcionário                  │");
   console.log("├─────────────────────────────────────────────────────────────────────────┤");
-  console.log("│  EMPRESA 2 — Bolos da Joana  (ativa, 60 dias, Starter, sem email)       │");
+  console.log("│  EMPRESA 2 — Bolos da Joana  (ativa, Bisky Start, 1 utilizador)         │");
   console.log("│  joana@bolosdajoana.co  /  teste123      — admin                        │");
-  console.log("│  gerente@bolosdajoana.co  /  teste123    — gerente                      │");
   console.log("├─────────────────────────────────────────────────────────────────────────┤");
-  console.log("│  EMPRESA 3 — Pastelaria Nhangue  (trial, ⚠ 5 dias restantes, Pro)      │");
+  console.log("│  EMPRESA 3 — Pastelaria Nhangue  (trial, ⚠ 5 dias restantes, Bisky Pro) │");
   console.log("│  admin@pastelarianhangue.co  /  teste123 — admin                        │");
   console.log("│  staff@pastelarianhangue.co  /  teste123 — funcionário                  │");
   console.log("├─────────────────────────────────────────────────────────────────────────┤");

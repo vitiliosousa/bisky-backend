@@ -31,6 +31,10 @@ export const profileSchema = z.object({
   telefone: z.string().optional(),
   endereco: z.string().optional(),
   bio: z.string().optional(),
+  papel: z.string().optional(),
+  negocio: z.string().optional(),
+  valorHora: z.number().min(0).optional(),
+  taxaCustoIndireto: z.number().min(0).max(100).optional(),
 });
 
 export const clienteSchema = z.object({
@@ -66,6 +70,7 @@ export const produtoSchema = z.object({
   receita: z.array(itemReceitaSchema).default([]),
   modoPreparo: z.array(z.string()).optional(),
   materiaisNecessarios: z.array(itemMaterialSchema).optional(),
+  tempoPreparoHoras: z.number().min(0).optional(),
 });
 
 export const itemPedidoSchema = z.object({
@@ -137,6 +142,21 @@ export const perdaSchema = z
       });
     }
   });
+
+export const perfilUtilizadorSchema = z.enum(["administrador", "gerente", "funcionario", "caixa"]);
+
+export const criarMembroSchema = z.object({
+  email: z.email(),
+  password: z.string().min(6),
+  nome: z.string().min(1),
+  perfil: perfilUtilizadorSchema.optional(),
+});
+
+export const alterarMembroSchema = z.object({
+  perfil: perfilUtilizadorSchema.optional(),
+  bloqueado: z.boolean().optional(),
+  novaSenha: z.string().min(6).optional(),
+});
 
 export const materialSchema = z.object({
   nome: z.string().min(1),

@@ -83,6 +83,15 @@ model Plano {
   ativo           Boolean     @default(true)
   createdAt       DateTime    @default(now())
 
+  /** Contas a pagar e a receber. */
+  temContasFinanceiras   Boolean @default(true)
+  /** Acesso à página de relatórios (tendência anual, comparação mês a mês, rankings). */
+  temRelatoriosAvancados Boolean @default(true)
+  /** Exportação de relatórios em PDF/Excel. */
+  temExportacao          Boolean @default(true)
+  /** Acesso à página de equipa (convidar/gerir outros utilizadores). */
+  temEquipa              Boolean @default(true)
+
   empresas    Empresa[]
   activacoes  Activacao[]
 }
@@ -176,13 +185,17 @@ model User {
 }
 
 model Profile {
-  id       String @id @default(cuid())
-  userId   String @unique
-  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  nome     String
-  telefone String @default("")
-  endereco String @default("")
-  bio      String @default("")
+  id                String @id @default(cuid())
+  userId            String @unique
+  user              User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nome              String
+  telefone          String @default("")
+  endereco          String @default("")
+  bio               String @default("")
+  /** Função/cargo em texto livre (ex.: "Confeiteira") — não confundir com User.perfil (permissão). */
+  papel             String @default("")
+  valorHora         Float  @default(0)
+  taxaCustoIndireto Float  @default(0)
 }
 
 // ─── Dados da empresa ─────────────────────────────────────────────────────────
@@ -224,6 +237,7 @@ model Produto {
   receita              Json    @default("[]")
   modoPreparo          Json    @default("[]")
   materiaisNecessarios Json    @default("[]")
+  tempoPreparoHoras    Float   @default(0)
   perdas               Perda[]
 
   @@index([empresaId])
