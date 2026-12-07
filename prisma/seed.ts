@@ -83,10 +83,10 @@ async function main() {
 
   // ── Planos ──────────────────────────────────────────────────────────────────
   console.log("📋  Planos…");
-  const [planoStarter, planoPro, planoEnterprise] = await Promise.all([
-    prisma.plano.create({ data: { nome: "Bisky Start", descricao: "Para organizar o dia a dia da confeitaria",  maxUtilizadores: 1,    maxPedidos: null, preco: 349, ativo: true, temContasFinanceiras: true,  temRelatoriosAvancados: false, temExportacao: false, temEquipa: false } }),
-    prisma.plano.create({ data: { nome: "Bisky Pro",   descricao: "Para crescer com mais controlo financeiro", maxUtilizadores: 10,   maxPedidos: null, preco: 549, ativo: true, temContasFinanceiras: true,  temRelatoriosAvancados: true,  temExportacao: true,  temEquipa: true  } }),
-    prisma.plano.create({ data: { nome: "Enterprise",  descricao: "Para grandes operações",                    maxUtilizadores: null, maxPedidos: null, preco: 3999, ativo: false, temContasFinanceiras: true,  temRelatoriosAvancados: true,  temExportacao: true,  temEquipa: true  } }),
+  const [planoStarter, planoPro, planoBusiness] = await Promise.all([
+    prisma.plano.create({ data: { nome: "Bisky Start", descricao: "Para organizar o dia a dia da confeitaria",  preco: 349, ativo: true, temContasFinanceiras: true,  temRelatoriosAvancados: false, temExportacao: false, temEquipa: false } }),
+    prisma.plano.create({ data: { nome: "Bisky Pro",   descricao: "Para crescer com mais controlo financeiro", preco: 549, ativo: true, temContasFinanceiras: true,  temRelatoriosAvancados: true,  temExportacao: true,  temEquipa: false } }),
+    prisma.plano.create({ data: { nome: "Bisky Business", descricao: "Para equipas que trabalham juntas",     preco: 899, ativo: true, temContasFinanceiras: true,  temRelatoriosAvancados: true,  temExportacao: true,  temEquipa: true  } }),
   ]);
 
   const hash = await bcrypt.hash("teste123", 12);
@@ -105,18 +105,18 @@ async function main() {
       telefone: "+258 84 123 4567",
       endereco: "Av. Eduardo Mondlane, 123, Maputo",
       estado: "trial",
-      planoId: planoPro.id,
+      planoId: planoBusiness.id,
       dataExpiracao: expAna,
     },
   });
-  await prisma.activacao.create({ data: { empresaId: empresa1.id, planoId: planoPro.id, dataInicio: daysFrom(HOJE, -30), dataFim: expAna } });
+  await prisma.activacao.create({ data: { empresaId: empresa1.id, planoId: planoBusiness.id, dataInicio: daysFrom(HOJE, -30), dataFim: expAna } });
   await prisma.auditoriaAdmin.create({ data: { tipo: "empresa_criada", descricao: `Empresa "Doces da Ana" criada. Plano: Pro. Estado: trial.`, empresaId: empresa1.id } });
 
   const eid1 = empresa1.id;
 
   await Promise.all([
     prisma.user.create({ data: { email: "ana@docesdaana.co",           passwordHash: hash, empresaId: eid1, perfil: "administrador", profile: { create: { nome: "Ana Confeiteira",  telefone: "+258 84 123 4567", endereco: "Av. Eduardo Mondlane, 123, Maputo", bio: "Especialista em bolos artesanais." } } } }),
-    prisma.user.create({ data: { email: "funcionario@docesdaana.co",   passwordHash: hash, empresaId: eid1, perfil: "funcionario",   profile: { create: { nome: "Carlos Assistente" } } } }),
+    prisma.user.create({ data: { email: "funcionario@docesdaana.co",   passwordHash: hash, acessos: ["dashboard","pedidos","clientes","produtos","calendario"], empresaId: eid1, perfil: "funcionario",   profile: { create: { nome: "Carlos Assistente" } } } }),
   ]);
 
   const [farinha, acucar, manteiga, ovos, chocolate, leite, fermento, baunilha, creamCheese, morango] = await Promise.all([
@@ -292,18 +292,18 @@ async function main() {
       telefone: "+258 86 555 1234",
       endereco: "Bairro Polana, Maputo",
       estado: "trial",
-      planoId: planoPro.id,
+      planoId: planoBusiness.id,
       dataExpiracao: expNhangue,
     },
   });
-  await prisma.activacao.create({ data: { empresaId: empresa3.id, planoId: planoPro.id, dataInicio: daysFrom(HOJE, -25), dataFim: expNhangue } });
+  await prisma.activacao.create({ data: { empresaId: empresa3.id, planoId: planoBusiness.id, dataInicio: daysFrom(HOJE, -25), dataFim: expNhangue } });
   await prisma.auditoriaAdmin.create({ data: { tipo: "empresa_criada", descricao: `Empresa "Pastelaria Nhangue" criada. Plano: Pro. Estado: trial.`, empresaId: empresa3.id } });
 
   const eid3 = empresa3.id;
 
   await Promise.all([
     prisma.user.create({ data: { email: "admin@pastelarianhangue.co", passwordHash: hash, empresaId: eid3, perfil: "administrador", profile: { create: { nome: "Dina Nhangue",     telefone: "+258 86 555 1234" } } } }),
-    prisma.user.create({ data: { email: "staff@pastelarianhangue.co", passwordHash: hash, empresaId: eid3, perfil: "funcionario",   profile: { create: { nome: "Tomás Funcionário" } } } }),
+    prisma.user.create({ data: { email: "staff@pastelarianhangue.co", passwordHash: hash, acessos: ["dashboard","pedidos","clientes","produtos","calendario"], empresaId: eid3, perfil: "funcionario",   profile: { create: { nome: "Tomás Funcionário" } } } }),
   ]);
 
   const [far3, ac3, mant3, ov3] = await Promise.all([

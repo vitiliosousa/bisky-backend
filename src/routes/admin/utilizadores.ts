@@ -1,11 +1,13 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
+import { MODULOS } from "../../lib/acessos.js";
 import { AppError, sendError } from "../../lib/http.js";
+import { novaSenhaSchema } from "../../schemas/index.js";
 
 const criarUtilizadorSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(6),
+  password: novaSenhaSchema,
   nome: z.string().min(1),
   perfil: z.enum(["administrador", "gerente", "funcionario", "caixa"]).optional(),
 });
@@ -13,7 +15,7 @@ const criarUtilizadorSchema = z.object({
 const alterarUtilizadorSchema = z.object({
   bloqueado: z.boolean().optional(),
   perfil: z.enum(["administrador", "gerente", "funcionario", "caixa"]).optional(),
-  novaSenha: z.string().min(6).optional(),
+  novaSenha: novaSenhaSchema.optional(),
 });
 
 export async function adminUtilizadoresRoutes(app: FastifyInstance) {
@@ -59,14 +61,6 @@ export async function adminUtilizadoresRoutes(app: FastifyInstance) {
       const emailExiste = await app.prisma.user.findUnique({ where: { email: body.email.toLowerCase() } });
       if (emailExiste) throw new AppError(409, "Já existe um utilizador com este email.");
 
-      // Verificar limite do plano
-      if (empresa.plano.maxUtilizadores !== null) {
-        const total = await app.prisma.user.count({ where: { empresaId: empresa.id } });
-        if (total >= empresa.plano.maxUtilizadores) {
-          throw new AppError(400, `Limite de utilizadores atingido (${empresa.plano.maxUtilizadores} no plano ${empresa.plano.nome}).`);
-        }
-      }
-
       const passwordHash = await bcrypt.hash(body.password, 12);
       const user = await app.prisma.$transaction(async (tx) => {
         const u = await tx.user.create({
@@ -75,6 +69,8 @@ export async function adminUtilizadoresRoutes(app: FastifyInstance) {
             passwordHash,
             empresaId: empresa.id,
             perfil: body.perfil ?? "funcionario",
+            // Criado pelo admin do sistema: começa com todas as telas (a empresa pode restringir depois na Equipa).
+            acessos: [...MODULOS],
             profile: { create: { nome: body.nome.trim() } },
           },
           include: { profile: true },
@@ -108,7 +104,10 @@ export async function adminUtilizadoresRoutes(app: FastifyInstance) {
       const dadosUpdate: Record<string, unknown> = {};
       if (body.bloqueado !== undefined) dadosUpdate.bloqueado = body.bloqueado;
       if (body.perfil) dadosUpdate.perfil = body.perfil;
-      if (body.novaSenha) dadosUpdate.passwordHash = await bcrypt.hash(body.novaSenha, 12);
+      if (body.novaSenha) {
+        dadosUpdate.passwordHash = await bcrypt.hash(body.novaSenha, 12);
+        dadosUpdate.tokenVersion = { increment: 1 };
+      }
 
       const updated = await app.prisma.$transaction(async (tx) => {
         const u = await tx.user.update({ where: { id: user.id }, data: dadosUpdate, include: { profile: true } });

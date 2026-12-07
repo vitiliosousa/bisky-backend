@@ -4,6 +4,7 @@ import { movimentoSchema } from "../schemas/index.js";
 
 export async function movimentosRoutes(app: FastifyInstance) {
   app.addHook("onRequest", app.authenticate);
+  app.addHook("onRequest", app.acesso("movimentos"));
 
   app.get("/api/movimentos", async (request, reply) => {
     try {

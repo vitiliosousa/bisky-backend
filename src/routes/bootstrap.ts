@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { podeAceder, type Recurso } from "../lib/acessos.js";
 import { AppError, sendError } from "../lib/http.js";
 
 export async function bootstrapRoutes(app: FastifyInstance) {
@@ -11,7 +12,7 @@ export async function bootstrapRoutes(app: FastifyInstance) {
       if (!empresaId) {
         return {
           clientes: [], produtos: [], ingredientes: [], pedidos: [], contasPagar: [], movimentos: [], eventos: [], perdas: [], materiais: [], profile: null, gastoExtra: {},
-          plano: null,
+          plano: null, acessos: [],
         };
       }
 
@@ -27,13 +28,16 @@ export async function bootstrapRoutes(app: FastifyInstance) {
       const plano = empresaInfo?.plano
         ? {
             nome: empresaInfo.plano.nome,
-            maxUtilizadores: empresaInfo.plano.maxUtilizadores,
             temContasFinanceiras: emTrial || empresaInfo.plano.temContasFinanceiras,
             temRelatoriosAvancados: emTrial || empresaInfo.plano.temRelatoriosAvancados,
             temExportacao: emTrial || empresaInfo.plano.temExportacao,
             temEquipa: emTrial || empresaInfo.plano.temEquipa,
           }
         : null;
+
+      // Só devolve os dados das áreas a que o utilizador tem acesso.
+      const ler = <T,>(recurso: Recurso, query: () => Promise<T[]>): Promise<T[]> =>
+        podeAceder(request.acessos, recurso, false) ? query() : Promise.resolve([]);
 
       const [
         clientes,
@@ -47,22 +51,22 @@ export async function bootstrapRoutes(app: FastifyInstance) {
         materiais,
         profile,
       ] = await Promise.all([
-        app.prisma.cliente.findMany({ where: { empresaId }, orderBy: { nome: "asc" } }),
-        app.prisma.produto.findMany({ where: { empresaId }, orderBy: { nome: "asc" } }),
-        app.prisma.ingrediente.findMany({ where: { empresaId }, orderBy: { nome: "asc" } }),
-        app.prisma.pedido.findMany({ where: { empresaId }, orderBy: { criadoEm: "desc" } }),
+        ler("clientes", () => app.prisma.cliente.findMany({ where: { empresaId }, orderBy: { nome: "asc" } })),
+        ler("produtos", () => app.prisma.produto.findMany({ where: { empresaId }, orderBy: { nome: "asc" } })),
+        ler("ingredientes", () => app.prisma.ingrediente.findMany({ where: { empresaId }, orderBy: { nome: "asc" } })),
+        ler("pedidos", () => app.prisma.pedido.findMany({ where: { empresaId }, orderBy: { criadoEm: "desc" } })),
         plano?.temContasFinanceiras
-          ? app.prisma.contaPagar.findMany({ where: { empresaId }, orderBy: { vencimento: "asc" } })
+          ? ler("contas-pagar", () => app.prisma.contaPagar.findMany({ where: { empresaId }, orderBy: { vencimento: "asc" } }))
           : Promise.resolve([]),
-        app.prisma.movimentoCaixa.findMany({ where: { empresaId }, orderBy: { data: "desc" } }),
-        app.prisma.eventoCalendario.findMany({ where: { empresaId }, orderBy: { data: "asc" } }),
-        app.prisma.perda.findMany({ where: { empresaId }, orderBy: { data: "desc" } }),
-        app.prisma.material.findMany({ where: { empresaId }, orderBy: { nome: "asc" } }),
+        ler("movimentos", () => app.prisma.movimentoCaixa.findMany({ where: { empresaId }, orderBy: { data: "desc" } })),
+        ler("eventos", () => app.prisma.eventoCalendario.findMany({ where: { empresaId }, orderBy: { data: "asc" } })),
+        ler("perdas", () => app.prisma.perda.findMany({ where: { empresaId }, orderBy: { data: "desc" } })),
+        ler("materiais", () => app.prisma.material.findMany({ where: { empresaId }, orderBy: { nome: "asc" } })),
         app.prisma.profile.findUnique({ where: { userId: request.user.sub } }),
       ]);
 
       const profileComNegocio = profile ? { ...profile, negocio: empresaInfo?.nome ?? "" } : null;
-      return { clientes, produtos, ingredientes, pedidos, contasPagar, movimentos, eventos, perdas, materiais, profile: profileComNegocio, gastoExtra: {}, plano };
+      return { clientes, produtos, ingredientes, pedidos, contasPagar, movimentos, eventos, perdas, materiais, profile: profileComNegocio, gastoExtra: {}, plano, acessos: request.acessos };
     } catch (error) {
       return sendError(reply, error);
     }

@@ -2,7 +2,8 @@
  * Script de inicialização mínima — cria apenas o admin do sistema,
  * a configuração global e os planos. Não cria empresas nem dados de demo.
  *
- * Admin:  admin@bisky.co  /  admin123
+ * Admin:  ADMIN_EMAIL / ADMIN_PASSWORD (ou admin@bisky.co / admin123 por omissão).
+ * A troca de email e senha é obrigatória no primeiro login.
  *
  * Uso:
  *   pnpm db:init
@@ -26,17 +27,22 @@ async function main() {
   if (existe) {
     console.log("⚠️   Já existe um utilizador admin — a ignorar criação.");
   } else {
-    const hash = await bcrypt.hash("admin123", 12);
+    // Credenciais iniciais: variáveis de ambiente, ou valores por omissão.
+    // Em ambos os casos o admin é obrigado a trocá-las no primeiro login.
+    const adminEmail = (process.env.ADMIN_EMAIL ?? "admin@bisky.co").toLowerCase();
+    const adminPassword = process.env.ADMIN_PASSWORD ?? "admin123";
+    const hash = await bcrypt.hash(adminPassword, 12);
     await prisma.user.create({
       data: {
-        email: "admin@bisky.co",
+        email: adminEmail,
         passwordHash: hash,
+        mustChangePassword: true,
         isAdmin: true,
         perfil: "administrador",
         profile: { create: { nome: "Administrador Bisky" } },
       },
     });
-    console.log("✅  Admin criado:  admin@bisky.co  /  admin123");
+    console.log(`✅  Admin criado: ${adminEmail} (troca de credenciais obrigatória no primeiro login)`);
   }
 
   // ── Configuração do sistema ─────────────────────────────────────────────────
@@ -51,17 +57,21 @@ async function main() {
   }
 
   // ── Planos ──────────────────────────────────────────────────────────────────
-  const totalPlanos = await prisma.plano.count();
-  if (totalPlanos === 0) {
-    await Promise.all([
-      prisma.plano.create({ data: { nome: "Starter",    descricao: "Para negócios a começar",      maxUtilizadores: 2,    maxPedidos: 100,  preco: 599,  ativo: true } }),
-      prisma.plano.create({ data: { nome: "Pro",        descricao: "Para negócios em crescimento", maxUtilizadores: 10,   maxPedidos: null, preco: 1599, ativo: true } }),
-      prisma.plano.create({ data: { nome: "Enterprise", descricao: "Para grandes operações",       maxUtilizadores: null, maxPedidos: null, preco: 3999, ativo: true } }),
-    ]);
-    console.log("✅  Planos criados: Starter, Pro, Enterprise.");
-  } else {
-    console.log("⚠️   Planos já existem — a ignorar.");
+  // Cria só os planos que ainda não existem (a migração dos planos pode já ter criado o Business).
+  const planos = [
+    { nome: "Bisky Start",    descricao: "Para organizar o dia a dia da confeitaria",  preco: 349, temContasFinanceiras: true, temRelatoriosAvancados: false, temExportacao: false, temEquipa: false },
+    { nome: "Bisky Pro",      descricao: "Para crescer com mais controlo financeiro", preco: 549, temContasFinanceiras: true, temRelatoriosAvancados: true,  temExportacao: true,  temEquipa: false },
+    { nome: "Bisky Business", descricao: "Para equipas que trabalham juntas",         preco: 899, temContasFinanceiras: true, temRelatoriosAvancados: true,  temExportacao: true,  temEquipa: true  },
+  ];
+  const criados: string[] = [];
+  for (const p of planos) {
+    const existe = await prisma.plano.findFirst({ where: { nome: p.nome } });
+    if (!existe) {
+      await prisma.plano.create({ data: { ...p, ativo: true } });
+      criados.push(p.nome);
+    }
   }
+  console.log(criados.length ? `✅  Planos criados: ${criados.join(", ")}.` : "⚠️   Planos já existem — a ignorar.");
 
   console.log("\n🎉  Pronto! Acede em /admin com:\n");
   console.log("    Email:  admin@bisky.co");

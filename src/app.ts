@@ -1,5 +1,6 @@
 import cors from "@fastify/cors";
 import jwt from "@fastify/jwt";
+import rateLimit from "@fastify/rate-limit";
 import Fastify from "fastify";
 import type { Env } from "./env.js";
 import { registerAuth } from "./plugins/auth.js";
@@ -24,8 +25,8 @@ import { adminActivacoesRoutes } from "./routes/admin/activacoes.js";
 import { adminAuditoriaRoutes } from "./routes/admin/auditoria.js";
 import { adminConfiguracoesRoutes } from "./routes/admin/configuracoes.js";
 
-export async function buildApp(env: Env) {
-  const app = Fastify({ logger: true });
+export async function buildApp(env: Env, opts: { logger?: boolean } = {}) {
+  const app = Fastify({ logger: opts.logger ?? true, trustProxy: true });
 
   await app.register(cors, {
     origin: env.CORS_ORIGIN,
@@ -34,7 +35,11 @@ export async function buildApp(env: Env) {
     allowedHeaders: ["Content-Type", "Authorization"],
   });
 
-  await app.register(jwt, { secret: env.JWT_SECRET });
+  // Sessão longa (uso diário no telemóvel): o token é renovado em cada abertura da app (/auth/me).
+  await app.register(jwt, { secret: env.JWT_SECRET, sign: { expiresIn: "90d" } });
+
+  // Limite global generoso; rotas sensíveis (login) têm limites próprios.
+  await app.register(rateLimit, { global: true, max: 300, timeWindow: "1 minute" });
 
   await registerPrisma(app);
   registerAuth(app);

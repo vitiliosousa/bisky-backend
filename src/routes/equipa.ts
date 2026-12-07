@@ -19,17 +19,50 @@ async function gestorGuard(request: FastifyRequest, reply: FastifyReply) {
   }
 }
 
+/** Valida as telas atribuídas: não vazias e limitadas às que quem atribui também tem (e o plano permite). */
+function validarAcessos(request: FastifyRequest, perfil: string, acessos: string[] | undefined): string[] {
+  if (perfil === "administrador") return [];
+  if (!acessos || acessos.length === 0) {
+    throw new AppError(400, "Selecione pelo menos uma tela para este utilizador.");
+  }
+  const unicos = [...new Set(acessos)];
+  if (unicos.some((a) => !request.acessos.includes(a))) {
+    throw new AppError(403, "Não pode atribuir telas a que você próprio não tem acesso (ou que o plano não inclui).");
+  }
+  return unicos;
+}
+
+function soAdministrador(request: FastifyRequest) {
+  if (request.user.perfil !== "administrador") {
+    throw new AppError(403, "Apenas um administrador pode criar ou alterar outros administradores.");
+  }
+}
+
+function membroResponse(u: { id: string; email: string; perfil: string; bloqueado: boolean; ultimoAcesso: Date | null; acessos: string[]; profile: { nome: string } | null }, eu: boolean) {
+  return {
+    id: u.id,
+    email: u.email,
+    nome: u.profile?.nome ?? u.email,
+    perfil: u.perfil,
+    bloqueado: u.bloqueado,
+    ultimoAcesso: u.ultimoAcesso,
+    acessos: u.acessos,
+    eu,
+  };
+}
+
 async function requireEquipa(app: FastifyInstance, empresaId: string) {
   const empresa = await app.prisma.empresa.findUnique({ where: { id: empresaId }, include: { plano: true } });
   // Durante o trial há acesso total, independentemente do plano associado.
   const temAcesso = empresa?.estado === "trial" || empresa?.plano.temEquipa;
   if (!temAcesso) {
-    throw new AppError(403, "A gestão de equipa é exclusiva do plano Bisky Pro.");
+    throw new AppError(403, "A gestão de equipa é exclusiva do plano Bisky Business.");
   }
 }
 
 export async function equipaRoutes(app: FastifyInstance) {
   app.addHook("onRequest", app.authenticate);
+  app.addHook("onRequest", app.acesso("equipa"));
 
   // Listar a equipa da própria empresa (qualquer membro autenticado pode ver)
   app.get("/api/equipa", async (request, reply) => {
@@ -48,16 +81,7 @@ export async function equipaRoutes(app: FastifyInstance) {
       ]);
 
       return {
-        membros: membros.map((u) => ({
-          id: u.id,
-          email: u.email,
-          nome: u.profile?.nome ?? u.email,
-          perfil: u.perfil,
-          bloqueado: u.bloqueado,
-          ultimoAcesso: u.ultimoAcesso,
-          eu: u.id === request.user.sub,
-        })),
-        maxUtilizadores: empresa?.plano.maxUtilizadores ?? null,
+        membros: membros.map((u) => membroResponse(u, u.id === request.user.sub)),
       };
     } catch (error) {
       return sendError(reply, error);
@@ -78,15 +102,9 @@ export async function equipaRoutes(app: FastifyInstance) {
       const emailExiste = await app.prisma.user.findUnique({ where: { email: body.email.toLowerCase() } });
       if (emailExiste) throw new AppError(409, "Já existe um utilizador com este email.");
 
-      if (empresa.plano.maxUtilizadores !== null) {
-        const total = await app.prisma.user.count({ where: { empresaId } });
-        if (total >= empresa.plano.maxUtilizadores) {
-          throw new AppError(
-            400,
-            `Limite de utilizadores do plano ${empresa.plano.nome} atingido (${empresa.plano.maxUtilizadores}).`,
-          );
-        }
-      }
+      const perfil = body.perfil ?? "funcionario";
+      if (perfil === "administrador") soAdministrador(request);
+      const acessos = validarAcessos(request, perfil, body.acessos);
 
       const passwordHash = await hashPassword(body.password);
       const user = await app.prisma.user.create({
@@ -94,21 +112,14 @@ export async function equipaRoutes(app: FastifyInstance) {
           email: body.email.toLowerCase().trim(),
           passwordHash,
           empresaId,
-          perfil: body.perfil ?? "funcionario",
+          perfil,
+          acessos,
           profile: { create: { nome: body.nome.trim() } },
         },
         include: { profile: true },
       });
 
-      return reply.status(201).send({
-        id: user.id,
-        email: user.email,
-        nome: user.profile?.nome ?? user.email,
-        perfil: user.perfil,
-        bloqueado: user.bloqueado,
-        ultimoAcesso: user.ultimoAcesso,
-        eu: false,
-      });
+      return reply.status(201).send(membroResponse(user, false));
     } catch (error) {
       return sendError(reply, error);
     }
@@ -131,10 +142,22 @@ export async function equipaRoutes(app: FastifyInstance) {
         if (!membro) throw new AppError(404, "Membro não encontrado.");
 
         const body = alterarMembroSchema.parse(request.body);
-        const dadosUpdate: { perfil?: typeof body.perfil; bloqueado?: boolean; passwordHash?: string } = {};
+        const dadosUpdate: { perfil?: typeof body.perfil; bloqueado?: boolean; passwordHash?: string; tokenVersion?: { increment: number }; acessos?: string[] } = {};
+        if (membro.perfil === "administrador" || body.perfil === "administrador") soAdministrador(request);
+        const perfilFinal = body.perfil ?? membro.perfil;
         if (body.perfil) dadosUpdate.perfil = body.perfil;
+        if (perfilFinal === "administrador") {
+          dadosUpdate.acessos = [];
+        } else if (body.acessos !== undefined) {
+          dadosUpdate.acessos = validarAcessos(request, perfilFinal, body.acessos);
+        } else if (body.perfil && membro.perfil === "administrador" && membro.acessos.length === 0) {
+          throw new AppError(400, "Selecione as telas deste utilizador ao deixar de ser administrador.");
+        }
         if (body.bloqueado !== undefined) dadosUpdate.bloqueado = body.bloqueado;
-        if (body.novaSenha) dadosUpdate.passwordHash = await hashPassword(body.novaSenha);
+        if (body.novaSenha) {
+          dadosUpdate.passwordHash = await hashPassword(body.novaSenha);
+          dadosUpdate.tokenVersion = { increment: 1 };
+        }
 
         const updated = await app.prisma.user.update({
           where: { id: membro.id },
@@ -142,15 +165,7 @@ export async function equipaRoutes(app: FastifyInstance) {
           include: { profile: true },
         });
 
-        return {
-          id: updated.id,
-          email: updated.email,
-          nome: updated.profile?.nome ?? updated.email,
-          perfil: updated.perfil,
-          bloqueado: updated.bloqueado,
-          ultimoAcesso: updated.ultimoAcesso,
-          eu: false,
-        };
+        return membroResponse(updated, false);
       } catch (error) {
         return sendError(reply, error);
       }

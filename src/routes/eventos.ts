@@ -4,6 +4,7 @@ import { eventoSchema } from "../schemas/index.js";
 
 export async function eventosRoutes(app: FastifyInstance) {
   app.addHook("onRequest", app.authenticate);
+  app.addHook("onRequest", app.acesso("eventos"));
 
   app.get("/api/eventos", async (request, reply) => {
     try {

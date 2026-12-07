@@ -4,6 +4,7 @@ import { materialSchema } from "../schemas/index.js";
 
 export async function materiaisRoutes(app: FastifyInstance) {
   app.addHook("onRequest", app.authenticate);
+  app.addHook("onRequest", app.acesso("materiais"));
 
   app.get("/api/materiais", async (request, reply) => {
     try {

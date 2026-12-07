@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { AppError, sendError } from "../../lib/http.js";
+import { novaSenhaSchema } from "../../schemas/index.js";
 
 const criarEmpresaSchema = z.object({
   nome: z.string().min(1),
@@ -12,7 +13,7 @@ const criarEmpresaSchema = z.object({
   planoId: z.string().min(1),
   // Conta do administrador da empresa
   adminEmail: z.string().email(),
-  adminPassword: z.string().min(6),
+  adminPassword: novaSenhaSchema,
   adminNome: z.string().min(1),
   // Acesso
   trial: z.boolean().optional(),
@@ -239,7 +240,12 @@ export async function adminEmpresasRoutes(app: FastifyInstance) {
     try {
       const empresa = await app.prisma.empresa.findUnique({ where: { id: request.params.id } });
       if (!empresa) throw new AppError(404, "Empresa não encontrada.");
-      await app.prisma.empresa.delete({ where: { id: empresa.id } });
+      // Os utilizadores têm onDelete: SetNull — apagá-los com a empresa evita contas órfãs
+      // que continuariam a ocupar os emails.
+      await app.prisma.$transaction([
+        app.prisma.user.deleteMany({ where: { empresaId: empresa.id, isAdmin: false } }),
+        app.prisma.empresa.delete({ where: { id: empresa.id } }),
+      ]);
       return reply.status(204).send();
     } catch (error) {
       return sendError(reply, error);

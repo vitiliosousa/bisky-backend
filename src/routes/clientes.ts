@@ -4,6 +4,7 @@ import { clienteSchema } from "../schemas/index.js";
 
 export async function clientesRoutes(app: FastifyInstance) {
   app.addHook("onRequest", app.authenticate);
+  app.addHook("onRequest", app.acesso("clientes"));
 
   app.get("/api/clientes", async (request, reply) => {
     try {

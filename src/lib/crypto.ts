@@ -10,6 +10,14 @@ export async function verifyPassword(password: string, hash: string) {
   return bcrypt.compare(password, hash);
 }
 
-export function todayISO() {
-  return new Date().toISOString().slice(0, 10);
+const diaDeMaputo = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Africa/Maputo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** Dia de hoje em Moçambique (YYYY-MM-DD), seja qual for o fuso do servidor. */
+export function todayISO(agora = new Date()) {
+  return diaDeMaputo.format(agora);
 }

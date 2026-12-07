@@ -1,11 +1,11 @@
 import type { FastifyInstance } from "fastify";
+import { acessosEfetivos } from "../lib/acessos.js";
 import { hashPassword, verifyPassword } from "../lib/crypto.js";
 import { AppError, sendError } from "../lib/http.js";
-import { loginSchema } from "../schemas/index.js";
+import { alterarSenhaSchema, credenciaisSchema, loginSchema } from "../schemas/index.js";
 
 type PlanoFlags = {
   nome: string;
-  maxUtilizadores: number | null;
   temContasFinanceiras: boolean;
   temRelatoriosAvancados: boolean;
   temExportacao: boolean;
@@ -37,7 +37,6 @@ function empresaResponse(
     plano: empresa.plano
       ? {
           nome: empresa.plano.nome,
-          maxUtilizadores: empresa.plano.maxUtilizadores,
           temContasFinanceiras: emTrial || empresa.plano.temContasFinanceiras,
           temRelatoriosAvancados: emTrial || empresa.plano.temRelatoriosAvancados,
           temExportacao: emTrial || empresa.plano.temExportacao,
@@ -48,7 +47,11 @@ function empresaResponse(
 }
 
 export async function authRoutes(app: FastifyInstance) {
-  app.post("/auth/login", async (request, reply) => {
+  app.post(
+    "/auth/login",
+    // Protecção contra força bruta: poucas tentativas por IP numa janela longa.
+    { config: { rateLimit: { max: 10, timeWindow: "15 minutes" } } },
+    async (request, reply) => {
     try {
       const body = loginSchema.parse(request.body);
       const user = await app.prisma.user.findUnique({
@@ -75,6 +78,7 @@ export async function authRoutes(app: FastifyInstance) {
       });
 
       const token = await reply.jwtSign({
+        v: user.tokenVersion,
         sub: user.id,
         email: user.email,
         empresaId: user.empresaId ?? null,
@@ -91,6 +95,8 @@ export async function authRoutes(app: FastifyInstance) {
           perfil: user.perfil,
           isAdmin: user.isAdmin,
           bloqueado: user.bloqueado,
+          mustChangePassword: user.mustChangePassword,
+          acessos: acessosEfetivos(user, user.empresa),
           empresa: empresaResponse(user.empresa),
           profile: user.profile,
         },
@@ -98,7 +104,8 @@ export async function authRoutes(app: FastifyInstance) {
     } catch (error) {
       return sendError(reply, error);
     }
-  });
+    },
+  );
 
   app.get("/auth/me", { onRequest: [app.authenticate] }, async (request, reply) => {
     try {
@@ -107,20 +114,29 @@ export async function authRoutes(app: FastifyInstance) {
         include: { profile: true, empresa: { include: { plano: true } } },
       });
       if (!user) throw new AppError(404, "Utilizador não encontrado.");
-      if (!user.isAdmin && user.empresa) {
-        if (user.empresa.estado === "suspensa") throw new AppError(403, "Empresa suspensa. Contacte o suporte.");
-        if (user.empresa.estado === "expirada") throw new AppError(403, "Subscrição expirada. Contacte o suporte para renovação.");
-      }
+
+      // Renova o token a cada abertura da app: quem usa o Bisky diariamente
+      // nunca precisa de voltar a fazer login (sessão deslizante).
+      const token = await reply.jwtSign({
+        v: request.user.v ?? 0,
+        sub: user.id,
+        email: user.email,
+        empresaId: user.empresaId ?? null,
+        perfil: user.perfil ?? null,
+        isAdmin: user.isAdmin,
+      });
+
       return {
+        token,
         id: user.id,
         email: user.email,
         empresaId: user.empresaId,
         perfil: user.perfil,
         isAdmin: user.isAdmin,
         bloqueado: user.bloqueado,
-        empresa: user.empresa
-          ? { id: user.empresa.id, nome: user.empresa.nome, estado: user.empresa.estado, plano: user.empresa.plano?.nome }
-          : null,
+        mustChangePassword: user.mustChangePassword,
+        acessos: request.acessos,
+        empresa: empresaResponse(user.empresa),
         profile: user.profile,
       };
     } catch (error) {
@@ -128,24 +144,87 @@ export async function authRoutes(app: FastifyInstance) {
     }
   });
 
+  // Troca de credenciais (obrigatória no primeiro acesso do admin criado com a senha por omissão)
+  app.patch(
+    "/auth/credentials",
+    { onRequest: [app.authenticate], config: { rateLimit: { max: 10, timeWindow: "15 minutes" } } },
+    async (request, reply) => {
+      try {
+        const body = credenciaisSchema.parse(request.body);
+        const user = await app.prisma.user.findUnique({ where: { id: request.user.sub } });
+        if (!user) throw new AppError(404, "Utilizador não encontrado.");
+
+        const ok = await verifyPassword(body.senhaAtual, user.passwordHash);
+        // 400 e não 401: a sessão é válida, e a app termina a sessão ao receber 401.
+        if (!ok) throw new AppError(400, "Senha actual incorreta.");
+        if (body.novaSenha === body.senhaAtual) throw new AppError(400, "A nova senha tem de ser diferente da actual.");
+
+        const novoEmail = body.novoEmail?.toLowerCase().trim();
+        if (novoEmail && novoEmail !== user.email) {
+          const existe = await app.prisma.user.findUnique({ where: { email: novoEmail } });
+          if (existe) throw new AppError(409, "Já existe um utilizador com este email.");
+        }
+
+        const atualizado = await app.prisma.user.update({
+          where: { id: user.id },
+          data: {
+            passwordHash: await hashPassword(body.novaSenha),
+            mustChangePassword: false,
+            tokenVersion: { increment: 1 },
+            ...(novoEmail ? { email: novoEmail } : {}),
+          },
+        });
+
+        const token = await reply.jwtSign({
+          v: atualizado.tokenVersion,
+          sub: atualizado.id,
+          email: atualizado.email,
+          empresaId: atualizado.empresaId ?? null,
+          perfil: atualizado.perfil ?? null,
+          isAdmin: atualizado.isAdmin,
+        });
+        return { ok: true, token };
+      } catch (error) {
+        return sendError(reply, error);
+      }
+    },
+  );
+
   // Rota interna: alterar a própria senha
-  app.patch("/auth/change-password", { onRequest: [app.authenticate] }, async (request, reply) => {
+  app.patch(
+    "/auth/change-password",
+    { onRequest: [app.authenticate], config: { rateLimit: { max: 10, timeWindow: "15 minutes" } } },
+    async (request, reply) => {
     try {
-      const { senhaAtual, novaSenha } = request.body as { senhaAtual: string; novaSenha: string };
+      const { senhaAtual, novaSenha } = alterarSenhaSchema.parse(request.body);
       const user = await app.prisma.user.findUnique({ where: { id: request.user.sub } });
       if (!user) throw new AppError(404, "Utilizador não encontrado.");
 
       const ok = await verifyPassword(senhaAtual, user.passwordHash);
-      if (!ok) throw new AppError(401, "Senha actual incorreta.");
-      if (novaSenha.length < 6) throw new AppError(400, "A nova senha deve ter pelo menos 6 caracteres.");
+      // 400 e não 401: a sessão é válida, e a app termina a sessão ao receber 401.
+      if (!ok) throw new AppError(400, "Senha actual incorreta.");
 
-      await app.prisma.user.update({
+      const atualizado = await app.prisma.user.update({
         where: { id: user.id },
-        data: { passwordHash: await hashPassword(novaSenha) },
+        data: {
+          passwordHash: await hashPassword(novaSenha),
+          mustChangePassword: false,
+          tokenVersion: { increment: 1 },
+        },
       });
-      return { ok: true };
+      // As outras sessões terminam; esta recebe um token novo.
+      const token = await reply.jwtSign({
+        v: atualizado.tokenVersion,
+        sub: atualizado.id,
+        email: atualizado.email,
+        empresaId: atualizado.empresaId ?? null,
+        perfil: atualizado.perfil ?? null,
+        isAdmin: atualizado.isAdmin,
+      });
+      return { ok: true, token };
     } catch (error) {
       return sendError(reply, error);
     }
-  });
+    },
+  );
 }

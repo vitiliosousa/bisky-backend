@@ -1,9 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { AppError, sendError } from "../lib/http.js";
-import { ingredienteSchema } from "../schemas/index.js";
+import { compraSchema, ingredienteEdicaoSchema, ingredienteSchema } from "../schemas/index.js";
 
 export async function ingredientesRoutes(app: FastifyInstance) {
   app.addHook("onRequest", app.authenticate);
+  app.addHook("onRequest", app.acesso("ingredientes"));
 
   app.get("/api/ingredientes", async (request, reply) => {
     try {
@@ -31,10 +32,31 @@ export async function ingredientesRoutes(app: FastifyInstance) {
     try {
       const empresaId = request.user.empresaId;
       if (!empresaId) throw new AppError(403, "Sem empresa associada.");
-      const body = ingredienteSchema.parse(request.body);
+      const body = ingredienteEdicaoSchema.parse(request.body);
       const existing = await app.prisma.ingrediente.findFirst({ where: { id: request.params.id, empresaId } });
       if (!existing) throw new AppError(404, "Ingrediente não encontrado.");
       return app.prisma.ingrediente.update({ where: { id: existing.id }, data: body });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  // Entrada de stock: soma à quantidade que está na base de dados.
+  app.post<{ Params: { id: string } }>("/api/ingredientes/:id/compra", async (request, reply) => {
+    try {
+      const empresaId = request.user.empresaId;
+      if (!empresaId) throw new AppError(403, "Sem empresa associada.");
+      const body = compraSchema.parse(request.body);
+      const existing = await app.prisma.ingrediente.findFirst({ where: { id: request.params.id, empresaId } });
+      if (!existing) throw new AppError(404, "Ingrediente não encontrado.");
+      return await app.prisma.ingrediente.update({
+        where: { id: existing.id },
+        data: {
+          quantidadeAtual: { increment: body.quantidade },
+          quantidadeCompra: body.quantidade,
+          precoCompra: body.preco,
+        },
+      });
     } catch (error) {
       return sendError(reply, error);
     }

@@ -5,8 +5,6 @@ import { AppError, sendError } from "../../lib/http.js";
 const planoSchema = z.object({
   nome: z.string().min(1),
   descricao: z.string().optional(),
-  maxUtilizadores: z.number().int().positive().nullable().optional(),
-  maxPedidos: z.number().int().positive().nullable().optional(),
   preco: z.number().positive(),
   ativo: z.boolean().optional(),
   temContasFinanceiras: z.boolean().optional(),
@@ -40,8 +38,6 @@ export async function adminPlanosRoutes(app: FastifyInstance) {
         data: {
           nome: body.nome.trim(),
           descricao: body.descricao?.trim() ?? "",
-          maxUtilizadores: body.maxUtilizadores ?? null,
-          maxPedidos: body.maxPedidos ?? null,
           preco: body.preco,
           ativo: body.ativo ?? true,
           temContasFinanceiras: body.temContasFinanceiras ?? true,

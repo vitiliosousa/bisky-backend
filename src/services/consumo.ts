@@ -23,6 +23,8 @@ type ProdutoLike = {
   id: string;
   receita: unknown;
   materiaisNecessarios?: unknown;
+  /** Unidades que a receita rende (a receita é para o lote inteiro). */
+  rendimento?: number | null;
 };
 
 type IngredienteLike = {
@@ -57,7 +59,7 @@ function paraGramasOuMl(qtd: number, unidade: string) {
   return qtd * (UNIDADES[unidade] ?? 1);
 }
 
-function unidadeBase(unidade: string) {
+export function unidadeBase(unidade: string) {
   if (unidade === "kg" || unidade === "g") return "g";
   if (unidade === "l" || unidade === "ml") return "ml";
   return "un";
@@ -85,6 +87,7 @@ export function consumoDoPedido(
     const receita = asArray<ItemReceita>(
       item.receitaAjustada ?? produto.receita,
     );
+    const rendimento = produto.rendimento && produto.rendimento > 0 ? produto.rendimento : 1;
 
     for (const r of receita) {
       const ing = ingredientes.find((i) => i.id === r.ingredienteId);
@@ -92,7 +95,7 @@ export function consumoDoPedido(
 
       const baseReq = unidadeBase(r.unidade);
       const baseIng = unidadeBase(ing.unidade);
-      let qtd = r.quantidade * item.quantidade;
+      let qtd = (r.quantidade * item.quantidade) / rendimento;
 
       if (baseReq === baseIng) {
         qtd = paraGramasOuMl(qtd, r.unidade) / (UNIDADES[ing.unidade] ?? 1);
