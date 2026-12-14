@@ -109,6 +109,11 @@ model Empresa {
   plano         Plano         @relation(fields: [planoId], references: [id])
   createdAt     DateTime      @default(now())
 
+  /// Calculadora de preço: quanto quer receber por mês, despesas e horas de trabalho.
+  ganhoMensal     Float @default(0)
+  despesasMensais Float @default(0)
+  horasMensais    Float @default(0)
+
   utilizadores User[]
   activacoes   Activacao[]
   auditoria    AuditoriaAdmin[]

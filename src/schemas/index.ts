@@ -54,6 +54,15 @@ export const profileSchema = z.object({
   taxaCustoIndireto: z.number().min(0).max(100).optional(),
 });
 
+export const precificacaoSchema = z.object({
+  ganhoMensal: naoNegativo,
+  despesasMensais: naoNegativo,
+  horasMensais: z
+    .number()
+    .positive("Indique quantas horas trabalha por mês.")
+    .max(744, "Um mês não tem tantas horas."),
+});
+
 export const clienteSchema = z.object({
   nome: z.string().min(1),
   telefone: z.string().optional(),

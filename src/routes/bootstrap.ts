@@ -12,13 +12,13 @@ export async function bootstrapRoutes(app: FastifyInstance) {
       if (!empresaId) {
         return {
           clientes: [], produtos: [], ingredientes: [], pedidos: [], contasPagar: [], movimentos: [], eventos: [], perdas: [], materiais: [], profile: null, gastoExtra: {},
-          plano: null, acessos: [],
+          plano: null, acessos: [], precificacao: null,
         };
       }
 
       const empresaInfo = await app.prisma.empresa.findUnique({
         where: { id: empresaId },
-        select: { estado: true, nome: true, plano: true },
+        select: { estado: true, nome: true, plano: true, ganhoMensal: true, despesasMensais: true, horasMensais: true },
       });
       if (empresaInfo?.estado === "suspensa") throw new AppError(403, "Empresa suspensa. Contacte o suporte.");
       if (empresaInfo?.estado === "expirada") throw new AppError(403, "Subscrição expirada. Contacte o suporte para renovação.");
@@ -66,7 +66,17 @@ export async function bootstrapRoutes(app: FastifyInstance) {
       ]);
 
       const profileComNegocio = profile ? { ...profile, negocio: empresaInfo?.nome ?? "" } : null;
-      return { clientes, produtos, ingredientes, pedidos, contasPagar, movimentos, eventos, perdas, materiais, profile: profileComNegocio, gastoExtra: {}, plano, acessos: request.acessos };
+      // Só quem gere produtos vê quanto a confeitaria quer ganhar e gasta por mês.
+      const precificacao =
+        empresaInfo && podeAceder(request.acessos, "produtos", true)
+          ? {
+              ganhoMensal: empresaInfo.ganhoMensal,
+              despesasMensais: empresaInfo.despesasMensais,
+              horasMensais: empresaInfo.horasMensais,
+            }
+          : null;
+
+      return { precificacao, clientes, produtos, ingredientes, pedidos, contasPagar, movimentos, eventos, perdas, materiais, profile: profileComNegocio, gastoExtra: {}, plano, acessos: request.acessos };
     } catch (error) {
       return sendError(reply, error);
     }

@@ -16,6 +16,7 @@ import { materiaisRoutes } from "./routes/materiais.js";
 import { movimentosRoutes } from "./routes/movimentos.js";
 import { pedidosRoutes } from "./routes/pedidos.js";
 import { perdasRoutes } from "./routes/perdas.js";
+import { precificacaoRoutes } from "./routes/precificacao.js";
 import { produtosRoutes } from "./routes/produtos.js";
 import { profileRoutes } from "./routes/profile.js";
 import { adminEmpresasRoutes } from "./routes/admin/empresas.js";
@@ -60,6 +61,7 @@ export async function buildApp(env: Env, opts: { logger?: boolean } = {}) {
   await app.register(contasPagarRoutes);
   await app.register(eventosRoutes);
   await app.register(perdasRoutes);
+  await app.register(precificacaoRoutes);
   await app.register(materiaisRoutes);
   await app.register(equipaRoutes);
 
